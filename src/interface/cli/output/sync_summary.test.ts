@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import type { EmitResult } from "../../../core/types.js";
 import { formatSyncResult } from "./sync_summary.js";
 

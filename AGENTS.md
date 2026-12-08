@@ -1,4 +1,22 @@
-# Claude Context for Serenity Now
+# Serenity Now
+
+## Commands
+
+mise pins Node and Bun (`mise.toml`); Bun installs. CI runs `bun run verify`
+on Node 22 and 24.
+
+```bash
+bun install
+bun run verify      # check, typecheck, test, build: run before a PR
+bun run check       # biome (check:fix to apply fixes)
+bun run typecheck   # tsc -b
+bun run test        # vp test (Vitest, on Node)
+bun run build       # vp pack (tsdown) to dist/, then the docs site
+bun run cli --help  # the CLI from source, on Node through tsx
+```
+
+The CLI and tests run on Node, not Bun: the TypeScript 7 API fails under Bun.
+Biome stays until Oxfmt reaches 1.0.
 
 ## Project Philosophy
 

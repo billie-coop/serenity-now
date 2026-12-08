@@ -25,9 +25,11 @@ Update this file as things are decided or done.
   manual only, dry run by default, must run from `main`, refuses a version whose `v<version>`
   tag or npm version already exists, then checks, tests, builds, runs the packed CLI, and
   publishes with provenance and a GitHub release. Bump `package.json` on `main` first.
-  - It gets Node and yarn the way this repo's CI does (`setup-node` with Node 24, then
-    corepack), not with proto as hereabouts does: the CI and docs workflows already work that
-    way, and `.prototools` here also lists unpinned bun and deno.
+  - It gets Node 24 and Bun from mise (`mise.toml`), as CI and the docs deploy do.
+  - It packs with `bun pm pack` and publishes that tarball with `npm publish`, since
+    `bun publish` has no trusted publishing yet. The smoke test runs the same tarball.
+  - It moves to a shared workflow in `billie-coop/.github` once that repo exists; the
+    trusted publisher on npmjs.com then needs pointing at it.
   - It no longer bumps the version, keeps a `release` branch, or needs the `ADMIN_TOKEN`
     secret. The `release` branch on origin is left as it was.
   - devDependencies stay in the published manifest: they're plain semver ranges (no

@@ -31,19 +31,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-
-      # Corepack provides the yarn version pinned in package.json's packageManager
-      - name: Enable corepack
-        run: corepack enable
+      # mise installs the Node and Bun pinned in mise.toml
+      - uses: jdx/mise-action@v5
 
       - name: Install dependencies
-        run: yarn install --immutable
+        run: bun install --frozen-lockfile
 
       - name: Build site
-        run: yarn workspace serenity-now-website build
+        run: bun run --filter website build
         env:
           DOCS_BASE: /serenity-now/
 

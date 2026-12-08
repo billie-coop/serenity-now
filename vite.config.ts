@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite-plus";
 
 export default defineConfig({
 	test: {
@@ -9,5 +9,10 @@ export default defineConfig({
 			include: ["src/**/*.ts"],
 			exclude: ["src/**/*.test.ts", "src/test_support/**", "src/cli.ts"],
 		},
+	},
+	pack: {
+		entry: ["src/index.ts", "src/cli.ts"],
+		dts: true,
+		fixedExtension: false,
 	},
 });

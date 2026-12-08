@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
 import type { WorkspaceTypeConfig } from "../../core/types.js";
 import { makeConfig, ROOT } from "../../test_support/builders.js";

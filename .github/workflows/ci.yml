@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -15,25 +15,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: ${{ matrix.node-version }}
-
-      # Corepack provides the yarn version pinned in package.json's packageManager
-      - name: Enable corepack
-        run: corepack enable
+      # mise installs the Node and Bun pinned in mise.toml; the matrix
+      # overrides the Node version.
+      - uses: jdx/mise-action@v5
+        env:
+          MISE_NODE_VERSION: ${{ matrix.node-version }}
 
       - name: Install dependencies
-        run: yarn install --immutable
+        run: bun install --frozen-lockfile
 
-      - name: Lint and typecheck
-        run: yarn biome ci . && yarn tsc
-
-      - name: Run tests
-        run: yarn vitest run
-
-      - name: Build
-        run: yarn build
-
-      - name: Typecheck and build docs site
-        run: yarn workspace serenity-now-website build
+      # Biome, tsc -b, vp test, then the package and docs site builds
+      - name: Verify
+        run: bun run verify

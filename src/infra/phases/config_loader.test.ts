@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
 import type { JsonValue } from "../../core/types.js";
 import { createCapturingLogger } from "../../test_support/logger.js";

@@ -361,15 +361,17 @@ _"These dependencies are real... and they're spectacular."_
 
 serenity-now was extracted from the [billie-coop](https://github.com/billie-coop) production monorepo. Bug reports and feature requests are welcome in [issues](https://github.com/billie-coop/serenity-now/issues).
 
-The repo uses yarn 4 (pinned in `package.json`; `corepack enable` picks it up).
+The repo uses [mise](https://mise.jdx.dev) to pin Node and Bun (`mise.toml`), and Bun to install.
 
 ```bash
-yarn install
-yarn test           # vitest
-yarn check          # biome + tsc
-yarn build          # compile the CLI to dist/
-yarn cli --help     # run the CLI from source
-yarn dev            # run the docs site locally
+bun install
+bun run verify         # everything CI runs: check, typecheck, test, build
+bun run check          # biome
+bun run typecheck      # tsc -b
+bun run test           # vitest, through vp test
+bun run build          # bundle the CLI to dist/ with vp pack, and build the docs site
+bun run cli --help     # run the CLI from source
+bun run dev            # run the docs site locally
 ```
 
 [`docs/architecture.md`](https://github.com/billie-coop/serenity-now/blob/main/docs/architecture.md) maps the code. The docs site lives in [`website/`](https://github.com/billie-coop/serenity-now/tree/main/website) and renders this README.
