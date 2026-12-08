@@ -21,19 +21,23 @@ Update this file as things are decided or done.
   test keeps it equal to package.json's `name`.
 - **The first version under the new name is 0.4.0.**
 - **Releases go through `.github/workflows/release.yml`** (renamed from `publish.yml`), with
-  npm trusted publishing (OIDC, no token). It is modelled on hereabouts' `release.yml`:
-  manual only, dry run by default, must run from `main`, refuses a version whose `v<version>`
-  tag or npm version already exists, then checks, tests, builds, runs the packed CLI, and
-  publishes with provenance and a GitHub release. Bump `package.json` on `main` first.
-  - It gets Node 24 and Bun from mise (`mise.toml`), as CI and the docs deploy do.
+  npm trusted publishing (OIDC, no token). It is the same file as in seaq, hereabouts and
+  space-elevator, apart from the package's name and folder: manual only, dry run by default,
+  must run from `main`, refuses a version whose `v<version>` tag or npm version already
+  exists, then runs `bun run verify`, packs, installs the tarball in an empty project to
+  import the package and run `serenity-now --help`, and publishes with provenance and a
+  GitHub release. Bump `package.json` on `main` first.
+  - It gets Node and Bun from mise (`mise.toml`), as CI and the docs deploy do, then Node 24
+    from `actions/setup-node` for npm 11, which trusted publishing requires.
   - It packs with `bun pm pack` and publishes that tarball with `npm publish`, since
-    `bun publish` has no trusted publishing yet. The smoke test runs the same tarball.
+    `bun publish` has no trusted publishing yet. The smoke test installs the same tarball.
   - It moves to a shared workflow in `billie-coop/.github` once that repo exists; the
     trusted publisher on npmjs.com then needs pointing at it.
   - It no longer bumps the version, keeps a `release` branch, or needs the `ADMIN_TOKEN`
     secret. The `release` branch on origin is left as it was.
-  - devDependencies stay in the published manifest: they're plain semver ranges (no
-    `workspace:`), and npm ignores them on install.
+  - devDependencies are stripped before packing, as in the other packages, and the
+    workflow fails if a `workspace:` or `catalog:` version is left in the packed
+    package.json.
 - **`prepublishOnly` is removed.** It ran `biome check --write`, which could change files
   between the commit and the tarball; the release workflow runs the checks itself.
 - **All workflows use actions that run on Node 24** (`checkout@v6`, `setup-node@v6`,
