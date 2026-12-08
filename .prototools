@@ -1,9 +1,0 @@
-node = "22.23.4"
-bun = "latest"
-deno = "latest"
-
-[settings]
-auto-install = true
-
-[tools.node]
-bundled-npm = true

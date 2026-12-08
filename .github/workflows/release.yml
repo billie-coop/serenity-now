@@ -7,6 +7,12 @@ name: Release
 # Authenticates via npm trusted publishing (OIDC), no NPM_TOKEN. The trusted
 # publisher on npmjs.com must be: owner billie-coop, repo serenity-now,
 # workflow release.yml.
+#
+# The package is packed with Bun and the tarball published with npm, since
+# bun publish has no trusted publishing yet.
+#
+# This copy moves to a shared workflow in billie-coop/.github once that repo
+# exists; the trusted publisher settings will need updating then.
 
 on:
   workflow_dispatch:
@@ -40,19 +46,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Node 24 ships npm 11, which trusted publishing (OIDC) requires.
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
-
-      # Corepack provides the yarn version pinned in package.json's packageManager
-      - name: Enable corepack
-        run: corepack enable
+      # mise installs the Bun pinned in mise.toml, with Node 24: it ships
+      # npm 11, which trusted publishing (OIDC) requires.
+      - uses: jdx/mise-action@v5
+        env:
+          MISE_NODE_VERSION: '24'
 
       - name: Install dependencies
-        run: yarn install --immutable
+        run: bun install --frozen-lockfile
 
       - name: Read version
         id: version
@@ -80,29 +81,30 @@ jobs:
             exit 1
           fi
 
-      - name: Lint and typecheck
-        run: yarn biome ci . && yarn tsc
+      # Biome, tsc -b, vp test, then the package and docs site builds
+      - name: Verify
+        run: bun run verify
 
-      - name: Test
-        run: yarn vitest run
-
-      - name: Build
-        run: yarn build
+      - name: Pack
+        id: pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          bun pm pack --destination "$RUNNER_TEMP"
+          echo "tarball=$RUNNER_TEMP/billie-coop-serenity-now-$VERSION.tgz" >> $GITHUB_OUTPUT
 
       # Smoke test: the packed CLI runs under the name npx resolves to.
       - name: Run the packed CLI
-        run: |
-          npm pack --pack-destination "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP"
-          npm exec --yes --package ./billie-coop-serenity-now-*.tgz -- serenity-now --help
+        working-directory: ${{ runner.temp }}
+        run: npm exec --yes --package "${{ steps.pack.outputs.tarball }}" -- serenity-now --help
 
       - name: Publish to npm (dry run)
         if: ${{ inputs.dry-run }}
-        run: npm publish --dry-run --access public --tag "${{ steps.version.outputs.dist-tag }}"
+        run: npm publish "${{ steps.pack.outputs.tarball }}" --dry-run --access public --tag "${{ steps.version.outputs.dist-tag }}"
 
       - name: Publish to npm
         if: ${{ !inputs.dry-run }}
-        run: npm publish --provenance --access public --tag "${{ steps.version.outputs.dist-tag }}"
+        run: npm publish "${{ steps.pack.outputs.tarball }}" --provenance --access public --tag "${{ steps.version.outputs.dist-tag }}"
 
       - name: Create GitHub release
         if: ${{ !inputs.dry-run }}

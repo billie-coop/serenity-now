@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { DOCS } from "./content.js";
 
 test("npmPackage matches the published package name", () => {

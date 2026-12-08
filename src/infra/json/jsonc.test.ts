@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
 import { applyJsonEdits, parseJsonc } from "./jsonc.js";
 
