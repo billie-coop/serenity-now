@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
 import { applyJsonEdits, parseJsonc } from "./jsonc.js";
@@ -6,17 +7,17 @@ describe("parseJsonc", () => {
 	test("accepts comments and trailing commas", () => {
 		const text =
 			'{\n\t// comment\n\t"a": [1, 2,], /* block */\n\t"b": true,\n}';
-		expect(parseJsonc(text, "x.json")).toEqual({ a: [1, 2], b: true });
+		expect(Effect.runSync(parseJsonc(text, "x.json"))).toEqual({
+			a: [1, 2],
+			b: true,
+		});
 	});
 
 	test("reports the first syntax error as file:line:col", () => {
 		const text = '{\n  "a": 1,\n  "b": tru\n}';
-		let error: unknown;
-		try {
-			parseJsonc(text, "/repo/tsconfig.json");
-		} catch (e) {
-			error = e;
-		}
+		const error = Effect.runSync(
+			Effect.flip(parseJsonc(text, "/repo/tsconfig.json")),
+		);
 		expect(error).toBeInstanceOf(ConfigurationError);
 		expect((error as Error).message).toMatch(
 			/^\/repo\/tsconfig\.json:3:8: invalid JSON \(InvalidSymbol\)$/,

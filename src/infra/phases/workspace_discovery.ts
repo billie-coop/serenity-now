@@ -1,12 +1,13 @@
 import { dirname, join, posix } from "node:path";
-import { glob } from "tinyglobby";
-import { ConfigurationError, throwIfProblems } from "../../core/errors.js";
+import { Effect, Result } from "effect";
+import {
+	type ConfigurationError,
+	configurationError,
+	type FileError,
+	failIfProblems,
+} from "../../core/errors.js";
 import { isJsonObject } from "../../core/json.js";
-import type {
-	FileSystemPort,
-	LoggerPort,
-	WorkspaceDiscoveryPort,
-} from "../../core/ports.js";
+import { FileSystem, Logger, PackageJsonFinder } from "../../core/services.js";
 import type {
 	PackageJson,
 	ProjectInfo,
@@ -16,20 +17,6 @@ import type {
 } from "../../core/types.js";
 import { createMatcher } from "../glob/patterns.js";
 import { parseJsonc } from "../json/jsonc.js";
-
-/** Lists package.json files (relative to rootDir) matching the workspace globs. */
-export type PackageJsonFinder = (
-	rootDir: string,
-	include: string[],
-	exclude: string[],
-) => Promise<string[]>;
-
-const findPackageJsonFiles: PackageJsonFinder = (rootDir, include, exclude) =>
-	glob(include, {
-		cwd: rootDir,
-		ignore: [...exclude, "**/node_modules/**"],
-		onlyFiles: true,
-	});
 
 /**
  * Splits the root package.json "workspaces" field into package.json globs to
@@ -54,124 +41,128 @@ export function workspaceGlobs(workspaces: PackageJson["workspaces"]): {
 	return { include, exclude };
 }
 
-export function createWorkspaceDiscovery(
-	findFiles: PackageJsonFinder = findPackageJsonFiles,
-): WorkspaceDiscoveryPort {
-	return {
-		async discover(
-			config: SyncConfig,
-			options: RepoManagerOptions,
-			logger: LoggerPort,
-			fs: FileSystemPort,
-		): Promise<ProjectInventory> {
-			const rootDir = options.rootDir;
-			const rootPackageJsonPath = join(rootDir, "package.json");
-			if (!(await fs.fileExists(rootPackageJsonPath))) {
-				throw new ConfigurationError(`No package.json found in ${rootDir}`);
-			}
-			const rootPackageJson = await readPackageJson(fs, rootPackageJsonPath);
-			const { include, exclude } = workspaceGlobs(rootPackageJson.workspaces);
-			if (include.length === 0) {
-				throw new ConfigurationError(
-					`No "workspaces" configured in ${rootPackageJsonPath}`,
-				);
-			}
+/**
+ * Finds the workspace projects from the root package.json "workspaces" and
+ * matches each to the first "workspaceTypes" pattern it fits.
+ */
+export const discoverWorkspace = Effect.fnUntraced(function* (
+	config: SyncConfig,
+	options: RepoManagerOptions,
+): Effect.fn.Return<
+	ProjectInventory,
+	ConfigurationError | FileError,
+	FileSystem | Logger | PackageJsonFinder
+> {
+	const fs = yield* FileSystem;
+	const logger = yield* Logger;
+	const finder = yield* PackageJsonFinder;
+	const rootDir = options.rootDir;
+	const rootPackageJsonPath = join(rootDir, "package.json");
+	if (!(yield* fs.fileExists(rootPackageJsonPath))) {
+		return yield* configurationError(`No package.json found in ${rootDir}`);
+	}
+	const rootPackageJson = yield* readPackageJson(rootPackageJsonPath);
+	const { include, exclude } = workspaceGlobs(rootPackageJson.workspaces);
+	if (include.length === 0) {
+		return yield* configurationError(
+			`No "workspaces" configured in ${rootPackageJsonPath}`,
+		);
+	}
 
-			const patterns = Object.entries(config.workspaceTypes).map(
-				([pattern, typeConfig]) => ({
-					pattern,
-					typeConfig,
-					matches: createMatcher([pattern]),
-				}),
+	const patterns = Object.entries(config.workspaceTypes).map(
+		([pattern, typeConfig]) => ({
+			pattern,
+			typeConfig,
+			matches: createMatcher([pattern]),
+		}),
+	);
+	const isIgnored = new Set(config.ignoreProjects);
+	const projects: Record<string, ProjectInfo> = {};
+	const problems: string[] = [];
+
+	const files = [...(yield* finder.find(rootDir, include, exclude))].sort();
+	for (const file of files) {
+		const relativeRoot = dirname(file).replaceAll("\\", "/");
+		const root = join(rootDir, relativeRoot);
+		const read = yield* Effect.result(
+			readPackageJson(join(root, "package.json")),
+		);
+		if (Result.isFailure(read)) {
+			problems.push(read.failure.message);
+			continue;
+		}
+		const packageJson = read.success;
+
+		const name = packageJson.name;
+		if (!name) {
+			problems.push(`${relativeRoot}/package.json has no "name"`);
+			continue;
+		}
+		if (isIgnored.has(name)) {
+			yield* logger.debug(`Ignoring project ${name}`);
+			continue;
+		}
+		const existing = projects[name];
+		if (existing) {
+			problems.push(
+				`Package name "${name}" is used by both ${existing.relativeRoot} and ${relativeRoot}`,
 			);
-			const isIgnored = new Set(config.ignoreProjects);
-			const projects: Record<string, ProjectInfo> = {};
-			const problems: string[] = [];
+			continue;
+		}
 
-			const files = (await findFiles(rootDir, include, exclude)).sort();
-			for (const file of files) {
-				const relativeRoot = dirname(file).replaceAll("\\", "/");
-				const root = join(rootDir, relativeRoot);
-				let packageJson: PackageJson;
-				try {
-					packageJson = await readPackageJson(fs, join(root, "package.json"));
-				} catch (error) {
-					problems.push((error as Error).message);
-					continue;
-				}
+		// First match in config order wins, so specific patterns go before catch-alls.
+		const typeConfig = patterns.find((p) =>
+			p.matches(relativeRoot),
+		)?.typeConfig;
+		if (!typeConfig) {
+			problems.push(
+				`${name} (${relativeRoot}) doesn't match any "workspaceTypes" pattern (add one, or list it in "ignoreProjects")`,
+			);
+			continue;
+		}
 
-				const name = packageJson.name;
-				if (!name) {
-					problems.push(`${relativeRoot}/package.json has no "name"`);
-					continue;
-				}
-				if (isIgnored.has(name)) {
-					logger.debug(`Ignoring project ${name}`);
-					continue;
-				}
-				const existing = projects[name];
-				if (existing) {
-					problems.push(
-						`Package name "${name}" is used by both ${existing.relativeRoot} and ${relativeRoot}`,
-					);
-					continue;
-				}
+		if (
+			typeConfig.enforceNamePrefix &&
+			!name.startsWith(typeConfig.enforceNamePrefix)
+		) {
+			problems.push(
+				`${name} (${relativeRoot}) must be named with the prefix "${typeConfig.enforceNamePrefix}"`,
+			);
+		}
 
-				// First match in config order wins, so specific patterns go before catch-alls.
-				const typeConfig = patterns.find((p) =>
-					p.matches(relativeRoot),
-				)?.typeConfig;
-				if (!typeConfig) {
-					problems.push(
-						`${name} (${relativeRoot}) doesn't match any "workspaceTypes" pattern (add one, or list it in "ignoreProjects")`,
-					);
-					continue;
-				}
+		const tsconfigPath = join(root, "tsconfig.json");
+		const hasTsconfig = yield* fs.fileExists(tsconfigPath);
+		if (!hasTsconfig && typeConfig.requiresTsconfig) {
+			problems.push(
+				`${name} (${relativeRoot}) has no tsconfig.json (set "requiresTsconfig": false for projects without TypeScript)`,
+			);
+		}
 
-				if (
-					typeConfig.enforceNamePrefix &&
-					!name.startsWith(typeConfig.enforceNamePrefix)
-				) {
-					problems.push(
-						`${name} (${relativeRoot}) must be named with the prefix "${typeConfig.enforceNamePrefix}"`,
-					);
-				}
+		projects[name] = {
+			id: name,
+			root,
+			relativeRoot,
+			packageJson,
+			tsconfigPath: hasTsconfig ? tsconfigPath : undefined,
+			workspaceType: typeConfig.type,
+			workspaceSubType: typeConfig.subType,
+			workspaceConfig: typeConfig,
+			isPrivate: packageJson.private ?? false,
+		};
+	}
 
-				const tsconfigPath = join(root, "tsconfig.json");
-				const hasTsconfig = await fs.fileExists(tsconfigPath);
-				if (!hasTsconfig && typeConfig.requiresTsconfig) {
-					problems.push(
-						`${name} (${relativeRoot}) has no tsconfig.json (set "requiresTsconfig": false for projects without TypeScript)`,
-					);
-				}
+	yield* failIfProblems("Workspace configuration problems", problems);
+	yield* logger.info(`→ Found ${Object.keys(projects).length} projects`);
+	return { projects };
+});
 
-				projects[name] = {
-					id: name,
-					root,
-					relativeRoot,
-					packageJson,
-					tsconfigPath: hasTsconfig ? tsconfigPath : undefined,
-					workspaceType: typeConfig.type,
-					workspaceSubType: typeConfig.subType,
-					workspaceConfig: typeConfig,
-					isPrivate: packageJson.private ?? false,
-				};
-			}
-
-			throwIfProblems("Workspace configuration problems", problems);
-			logger.info(`→ Found ${Object.keys(projects).length} projects`);
-			return { projects };
-		},
-	};
-}
-
-async function readPackageJson(
-	fs: FileSystemPort,
+const readPackageJson = Effect.fnUntraced(function* (
 	path: string,
-): Promise<PackageJson> {
-	const value = parseJsonc(await fs.readText(path), path);
+): Effect.fn.Return<PackageJson, ConfigurationError | FileError, FileSystem> {
+	const fs = yield* FileSystem;
+	const value = yield* parseJsonc(yield* fs.readText(path), path);
 	if (!isJsonObject(value)) {
-		throw new ConfigurationError(`${path} must contain a JSON object`);
+		return yield* configurationError(`${path} must contain a JSON object`);
 	}
 	return value as PackageJson;
-}
+});

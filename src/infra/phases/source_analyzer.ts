@@ -1,13 +1,11 @@
 import { relative } from "node:path";
+import { Effect, type Scope } from "effect";
+import type { ConfigurationError } from "../../core/errors.js";
 import {
 	isBareSpecifier,
 	packageNameFromSpecifier,
 } from "../../core/package_name.js";
-import type {
-	LoggerPort,
-	SourceAnalyzerOptions,
-	SourceAnalyzerPort,
-} from "../../core/ports.js";
+import { Logger } from "../../core/services.js";
 import type {
 	ExportRecord,
 	ProjectInfo,
@@ -24,72 +22,73 @@ import { collectModuleImports } from "../typescript/imports.js";
 import {
 	openTypeScriptSession,
 	type ProjectSources,
+	type TypeScriptSources,
 } from "../typescript/session.js";
 
-export function createSourceAnalyzer(): SourceAnalyzerPort {
-	return {
-		async analyze(
-			inventory: ProjectInventory,
-			config: SyncConfig,
-			options: SourceAnalyzerOptions,
-			logger: LoggerPort,
-		): Promise<SourceAnalysis> {
-			const session = openTypeScriptSession(inventory, config.excludePatterns);
-			try {
-				const isIgnoredImport = createMatcher(config.ignoreImports);
-				const analysis: SourceAnalysis = {
-					projects: {},
-					entryPoints: {},
-					composite: {},
-				};
-
-				for (const project of Object.values(inventory.projects)) {
-					const sources = session.sources.get(project.id);
-					analysis.projects[project.id] = scanProject(
-						project,
-						sources,
-						inventory,
-						isIgnoredImport,
-					);
-					analysis.entryPoints[project.id] = resolveSourceEntryPoint(
-						project,
-						sources?.units ?? [],
-					);
-					analysis.composite[project.id] =
-						sources?.units.find((u) => u.configPath === project.tsconfigPath)
-							?.project.compilerOptions.composite === true;
-				}
-
-				if (options.includeExports) {
-					analysis.exports = scanExports(inventory, analysis, session.sources);
-				}
-
-				for (const [id, scan] of Object.entries(analysis.projects)) {
-					if (scan.status !== "skipped") continue;
-					const message = `${id} was not scanned and will not be modified: ${scan.reason}`;
-					// Expected for projects configured as non-TypeScript; anything else is a surprise.
-					const expected =
-						!session.sources.has(id) &&
-						!inventory.projects[id]?.workspaceConfig.requiresTsconfig;
-					if (expected) {
-						logger.debug(message);
-					} else {
-						logger.warn(message);
-					}
-				}
-				const scanned = Object.values(analysis.projects).filter(
-					(s) => s.status === "scanned",
-				);
-				logger.info(
-					`→ Scanned ${scanned.reduce((n, s) => n + s.fileCount, 0)} files in ${scanned.length} projects`,
-				);
-				return analysis;
-			} finally {
-				session.close();
-			}
-		},
-	};
+export interface SourceAnalyzerOptions {
+	/** Also collect the exports of every shared package's entry point. */
+	includeExports: boolean;
 }
+
+/**
+ * Reads every project's TypeScript sources: imports, entry points and (when
+ * asked) exports. The TypeScript session is closed before this returns.
+ */
+export const analyzeSources = Effect.fnUntraced(function* (
+	inventory: ProjectInventory,
+	config: SyncConfig,
+	options: SourceAnalyzerOptions,
+): Effect.fn.Return<SourceAnalysis, ConfigurationError, Logger | Scope.Scope> {
+	const logger = yield* Logger;
+	const sources = yield* openTypeScriptSession(
+		inventory,
+		config.excludePatterns,
+	);
+	const isIgnoredImport = createMatcher(config.ignoreImports);
+	const analysis: SourceAnalysis = {
+		projects: {},
+		entryPoints: {},
+		composite: {},
+	};
+
+	for (const project of Object.values(inventory.projects)) {
+		const projectSources = sources.get(project.id);
+		analysis.projects[project.id] = scanProject(
+			project,
+			projectSources,
+			inventory,
+			isIgnoredImport,
+		);
+		analysis.entryPoints[project.id] = resolveSourceEntryPoint(
+			project,
+			projectSources?.units ?? [],
+		);
+		analysis.composite[project.id] =
+			projectSources?.units.find((u) => u.configPath === project.tsconfigPath)
+				?.project.compilerOptions.composite === true;
+	}
+
+	if (options.includeExports) {
+		analysis.exports = scanExports(inventory, analysis, sources);
+	}
+
+	for (const [id, scan] of Object.entries(analysis.projects)) {
+		if (scan.status !== "skipped") continue;
+		const message = `${id} was not scanned and will not be modified: ${scan.reason}`;
+		// Expected for projects configured as non-TypeScript; anything else is a surprise.
+		const expected =
+			!sources.has(id) &&
+			!inventory.projects[id]?.workspaceConfig.requiresTsconfig;
+		yield* expected ? logger.debug(message) : logger.warn(message);
+	}
+	const scanned = Object.values(analysis.projects).filter(
+		(s) => s.status === "scanned",
+	);
+	yield* logger.info(
+		`→ Scanned ${scanned.reduce((n, s) => n + s.fileCount, 0)} files in ${scanned.length} projects`,
+	);
+	return analysis;
+}, Effect.scoped);
 
 function scanProject(
 	project: ProjectInfo,
@@ -132,7 +131,7 @@ function scanProject(
 function scanExports(
 	inventory: ProjectInventory,
 	analysis: SourceAnalysis,
-	sources: Map<string, ProjectSources>,
+	sources: TypeScriptSources,
 ): Record<string, ExportRecord[]> {
 	const exports: Record<string, ExportRecord[]> = {};
 	for (const project of Object.values(inventory.projects)) {

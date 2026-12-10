@@ -337,7 +337,7 @@ Then `tsc --build` at the root type-checks the whole monorepo in dependency orde
 
 ## Requirements
 
-- Node.js 22.12 or later.
+- Node.js 22.17 or later.
 - Workspaces declared in the root `package.json` (npm, yarn or bun). pnpm's `pnpm-workspace.yaml` isn't read.
 - Every workspace project needs a `package.json` with a `name`, and a `tsconfig.json` unless its workspace type sets `"requiresTsconfig": false`.
 - tsconfig files that TypeScript 7 accepts. serenity-now analyzes your code with TypeScript 7 (the native compiler), so options it removed, such as `baseUrl` or `moduleResolution: "node"`, are reported as errors. Your own build can stay on whatever TypeScript version you like.

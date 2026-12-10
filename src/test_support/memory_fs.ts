@@ -1,22 +1,26 @@
-import type { FileSystemPort } from "../core/ports.js";
+import { Effect, Layer } from "effect";
+import { FileError } from "../core/errors.js";
+import { FileSystem } from "../core/services.js";
 
-/** An in-memory FileSystemPort. `files` maps absolute paths to contents. */
-export function createMemoryFs(
-	files: Record<string, string> = {},
-): FileSystemPort & { files: Record<string, string> } {
+/** An in-memory FileSystem. `files` maps absolute paths to contents. */
+export function createMemoryFs(files: Record<string, string> = {}) {
 	const store = { ...files };
 	return {
 		files: store,
-		fileExists: async (path) => path in store,
-		readText: async (path) => {
-			const text = store[path];
-			if (text === undefined) {
-				throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
-			}
-			return text;
-		},
-		writeText: async (path, contents) => {
-			store[path] = contents;
-		},
+		layer: Layer.succeed(FileSystem, {
+			fileExists: (path) => Effect.sync(() => path in store),
+			readText: (path) => {
+				const text = store[path];
+				return text === undefined
+					? Effect.fail(new FileError({ path, message: `ENOENT: ${path}` }))
+					: Effect.succeed(text);
+			},
+			writeText: (path, contents) =>
+				Effect.sync(() => {
+					store[path] = contents;
+				}),
+		}),
 	};
 }
+
+export type MemoryFs = ReturnType<typeof createMemoryFs>;

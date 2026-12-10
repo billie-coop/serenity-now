@@ -1,4 +1,5 @@
-import { throwIfProblems } from "./errors.js";
+import { Effect } from "effect";
+import { type ConfigurationError, failIfProblems } from "./errors.js";
 import type {
 	Cycle,
 	DiamondPattern,
@@ -13,16 +14,16 @@ import type {
 /**
  * Builds the workspace dependency graph from the analyzed imports.
  *
- * Throws a ConfigurationError when a configured default dependency isn't a
+ * Fails with a ConfigurationError when a configured default dependency isn't a
  * workspace package, or a dependency can't be referenced: its entry point
  * can't be resolved, or its tsconfig.json isn't composite (project
  * references require it).
  */
-export function resolveGraph(
+export const resolveGraph = Effect.fnUntraced(function* (
 	inventory: ProjectInventory,
 	analysis: SourceAnalysis,
 	config: SyncConfig,
-): ResolvedGraph {
+): Effect.fn.Return<ResolvedGraph, ConfigurationError> {
 	const problems: string[] = [];
 
 	for (const dep of config.defaultDependencies) {
@@ -32,7 +33,7 @@ export function resolveGraph(
 			);
 		}
 	}
-	throwIfProblems("Invalid configuration", problems);
+	yield* failIfProblems("Invalid configuration", problems);
 
 	const projects: Record<string, ResolvedProject> = {};
 	const unreferenceable = new Map<string, string>();
@@ -96,7 +97,7 @@ export function resolveGraph(
 		projects[projectId] = { project, scanned: true, dependencies };
 	}
 
-	throwIfProblems(
+	yield* failIfProblems(
 		"Cannot reference these workspace dependencies",
 		[...unreferenceable].map(([id, reason]) => `${id}: ${reason}`),
 	);
@@ -106,7 +107,7 @@ export function resolveGraph(
 		cycles: detectCycles(projects),
 		diamonds: detectDiamonds(projects, config),
 	};
-}
+});
 
 function detectCycles(projects: Record<string, ResolvedProject>): Cycle[] {
 	const visited = new Set<string>();

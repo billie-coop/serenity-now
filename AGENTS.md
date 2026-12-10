@@ -98,6 +98,14 @@ This is a monorepo tool focused on:
   `devDependencies`/`peerDependencies`), and only workspace `paths`/`references`
 - Edit JSON with `jsonc-parser` so comments and formatting survive
 
+### Effect
+
+- Effect 4, pinned exactly (`effect` 4.1.6), like `typescript`. See the Effect section
+  of `docs/architecture.md` for services, errors and where effects run
+- Expected failures are tagged errors in the error channel, never thrown; tests swap
+  layers instead of mocking modules
+- Effects run only in `src/cli.ts` (and tests)
+
 ### Code Organization
 
 - No duplicate implementations: one glob matcher (`infra/glob`), one JSONC

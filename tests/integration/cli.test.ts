@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { Effect } from "effect";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { runCli } from "../../src/interface/cli/run.js";
 import {
@@ -37,7 +38,7 @@ async function run(repo: TempRepo | undefined, args: string[]) {
 	console.error = capture;
 	try {
 		if (repo) process.chdir(repo.root);
-		const code = await runCli(args);
+		const code = await Effect.runPromise(runCli(args));
 		return { code, output: lines.join("\n") };
 	} finally {
 		process.chdir(originalCwd);

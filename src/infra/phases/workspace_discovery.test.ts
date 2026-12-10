@@ -1,14 +1,12 @@
+import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
+import { PackageJsonFinder } from "../../core/services.js";
 import type { WorkspaceTypeConfig } from "../../core/types.js";
 import { makeConfig, ROOT } from "../../test_support/builders.js";
 import { createCapturingLogger } from "../../test_support/logger.js";
-import { createMemoryFs } from "../../test_support/memory_fs.js";
-import {
-	createWorkspaceDiscovery,
-	type PackageJsonFinder,
-	workspaceGlobs,
-} from "./workspace_discovery.js";
+import { createMemoryFs, type MemoryFs } from "../../test_support/memory_fs.js";
+import { discoverWorkspace, workspaceGlobs } from "./workspace_discovery.js";
 
 const APP: WorkspaceTypeConfig = { type: "app", requiresTsconfig: true };
 const SHARED: WorkspaceTypeConfig = {
@@ -32,46 +30,43 @@ function repoFs(
 }
 
 /** Finds every package.json in the memory fs except the root one. */
-function finderFor(fs: { files: Record<string, string> }): PackageJsonFinder & {
-	calls: Array<{ rootDir: string; include: string[]; exclude: string[] }>;
-} {
+function finderFor(fs: MemoryFs) {
 	const calls: Array<{
 		rootDir: string;
-		include: string[];
-		exclude: string[];
+		include: readonly string[];
+		exclude: readonly string[];
 	}> = [];
-	const finder = async (
-		rootDir: string,
-		include: string[],
-		exclude: string[],
-	) => {
-		calls.push({ rootDir, include, exclude });
-		return Object.keys(fs.files)
-			.filter(
-				(p) => p.endsWith("/package.json") && p !== `${ROOT}/package.json`,
-			)
-			.map((p) => p.slice(ROOT.length + 1));
-	};
-	return Object.assign(finder, { calls });
+	const layer = Layer.succeed(PackageJsonFinder, {
+		find: (rootDir, include, exclude) =>
+			Effect.sync(() => {
+				calls.push({ rootDir, include, exclude });
+				return Object.keys(fs.files)
+					.filter(
+						(p) => p.endsWith("/package.json") && p !== `${ROOT}/package.json`,
+					)
+					.map((p) => p.slice(ROOT.length + 1));
+			}),
+	});
+	return { calls, layer };
 }
 
-async function discover(
-	fs: ReturnType<typeof createMemoryFs>,
+function discover(
+	fs: MemoryFs,
 	config = makeConfig(),
 	logger = createCapturingLogger(),
+	finder = finderFor(fs),
 ) {
-	return createWorkspaceDiscovery(finderFor(fs)).discover(
-		config,
-		{ rootDir: ROOT },
-		logger,
-		fs,
+	return Effect.runPromise(
+		discoverWorkspace(config, { rootDir: ROOT }).pipe(
+			Effect.provide(Layer.mergeAll(fs.layer, logger.layer, finder.layer)),
+		),
 	);
 }
 
 async function problemsOf(
-	fs: ReturnType<typeof createMemoryFs>,
+	fs: MemoryFs,
 	config = makeConfig(),
-): Promise<string[]> {
+): Promise<readonly string[]> {
 	const error = await discover(fs, config).catch((e: unknown) => e);
 	expect(error).toBeInstanceOf(ConfigurationError);
 	return (error as ConfigurationError).problems;
@@ -114,16 +109,16 @@ describe("workspace discovery", () => {
 		});
 		const logger = createCapturingLogger();
 		const finder = finderFor(fs);
-		const inventory = await createWorkspaceDiscovery(finder).discover(
+		const inventory = await discover(
+			fs,
 			makeConfig({
 				workspaceTypes: {
 					"apps/*": { ...APP, subType: "website" },
 					"packages/*": SHARED,
 				},
 			}),
-			{ rootDir: ROOT },
 			logger,
-			fs,
+			finder,
 		);
 
 		expect(finder.calls).toEqual([

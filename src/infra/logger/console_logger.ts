@@ -1,43 +1,27 @@
-import type { LoggerPort } from "../../core/ports.js";
+import { Effect, Layer, Ref } from "effect";
+import { Logger } from "../../core/services.js";
 import { bold, cyan, green, red, yellow } from "../utils/colors.js";
 
-class ConsoleLogger implements LoggerPort {
-	private warnings: string[] = [];
-
-	constructor(private readonly verbose = false) {}
-
-	phase(message: string): void {
-		console.log(`\n${cyan(bold(`═══ ${message} ═══`))}`);
-	}
-
-	info(message: string): void {
-		console.log(message);
-	}
-
-	warn(message: string): void {
-		console.warn(yellow(`⚠ ${message}`));
-		this.warnings.push(message);
-	}
-
-	error(message: string): void {
-		console.error(red(`✗ ${message}`));
-	}
-
-	debug(message: string): void {
-		if (this.verbose) {
-			console.log(message);
-		}
-	}
-
-	success(message: string): void {
-		console.log(green(`✓ ${message}`));
-	}
-
-	getWarnings(): string[] {
-		return [...this.warnings];
-	}
-}
-
-export function createConsoleLogger(verbose = false): LoggerPort {
-	return new ConsoleLogger(verbose);
-}
+/** Logs to the console: progress to stdout, warnings and errors to stderr. */
+export const consoleLoggerLayer = (verbose = false) =>
+	Layer.effect(
+		Logger,
+		Effect.gen(function* () {
+			const warnings = yield* Ref.make<readonly string[]>([]);
+			const print = (line: string) => Effect.sync(() => console.log(line));
+			return {
+				phase: (message) => print(`\n${cyan(bold(`═══ ${message} ═══`))}`),
+				info: print,
+				warn: (message) =>
+					Effect.andThen(
+						Effect.sync(() => console.warn(yellow(`⚠ ${message}`))),
+						Ref.update(warnings, (all) => [...all, message]),
+					),
+				error: (message) =>
+					Effect.sync(() => console.error(red(`✗ ${message}`))),
+				debug: (message) => (verbose ? print(message) : Effect.void),
+				success: (message) => print(green(`✓ ${message}`)),
+				warnings: Ref.get(warnings),
+			};
+		}),
+	);

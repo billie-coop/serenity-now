@@ -1,5 +1,17 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { createConsoleLogger } from "./console_logger.js";
+import { Logger } from "../../core/services.js";
+import { consoleLoggerLayer } from "./console_logger.js";
+
+/** Runs `use` with one console logger. */
+function withLogger<A>(
+	use: (logger: Logger["Service"]) => Effect.Effect<A>,
+	verbose = false,
+): A {
+	return Effect.runSync(
+		Logger.use(use).pipe(Effect.provide(consoleLoggerLayer(verbose))),
+	);
+}
 
 function captureConsole() {
 	const originalLog = console.log;
@@ -45,62 +57,54 @@ describe("console logger", () => {
 	});
 
 	it("logs phase messages", () => {
-		const logger = createConsoleLogger();
-		logger.phase("Test Phase");
+		withLogger((logger) => logger.phase("Test Phase"));
 		expect(
 			capture.logs.some((line) => line.includes("═══ Test Phase ═══")),
 		).toBe(true);
 	});
 
 	it("logs info messages", () => {
-		const logger = createConsoleLogger();
-		logger.info("Test info");
+		withLogger((logger) => logger.info("Test info"));
 		expect(capture.logs.some((line) => line.includes("Test info"))).toBe(true);
 	});
 
 	it("logs warnings and tracks them", () => {
-		const logger = createConsoleLogger();
-		logger.warn("Test warning");
+		const warnings = withLogger((logger) =>
+			Effect.andThen(logger.warn("Test warning"), logger.warnings),
+		);
 		expect(capture.warns.some((line) => line.includes("Test warning"))).toBe(
 			true,
 		);
-		const warnings = logger.getWarnings();
 		expect(warnings).toHaveLength(1);
 		expect(warnings[0]).toBe("Test warning");
 	});
 
-	it("returns a copy of the warnings", () => {
-		const logger = createConsoleLogger();
-		logger.warn("one");
-		logger.getWarnings().push("mutated");
-		expect(logger.getWarnings()).toEqual(["one"]);
+	it("keeps the warnings of each logger apart", () => {
+		withLogger((logger) => logger.warn("one"));
+		expect(withLogger((logger) => logger.warnings)).toEqual([]);
 	});
 
 	it("logs error messages", () => {
-		const logger = createConsoleLogger();
-		logger.error("Test error");
+		withLogger((logger) => logger.error("Test error"));
 		expect(capture.errors.some((line) => line.includes("Test error"))).toBe(
 			true,
 		);
 	});
 
 	it("logs debug messages when verbose=true", () => {
-		const logger = createConsoleLogger(true);
-		logger.debug("Test debug");
+		withLogger((logger) => logger.debug("Test debug"), true);
 		expect(capture.logs.some((line) => line.includes("Test debug"))).toBe(true);
 	});
 
 	it("skips debug messages when verbose=false", () => {
-		const logger = createConsoleLogger(false);
-		logger.debug("Test debug");
+		withLogger((logger) => logger.debug("Test debug"), false);
 		expect(capture.logs.some((line) => line.includes("Test debug"))).toBe(
 			false,
 		);
 	});
 
 	it("logs success messages", () => {
-		const logger = createConsoleLogger();
-		logger.success("Test success");
+		withLogger((logger) => logger.success("Test success"));
 		expect(capture.logs.some((line) => line.includes("Test success"))).toBe(
 			true,
 		);
