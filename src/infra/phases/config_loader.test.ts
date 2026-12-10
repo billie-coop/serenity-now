@@ -1,10 +1,12 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
 import type { JsonValue } from "../../core/types.js";
 import { createCapturingLogger } from "../../test_support/logger.js";
 import { createMemoryFs } from "../../test_support/memory_fs.js";
+import { runWith } from "../../test_support/run.js";
 import { parseJsonc } from "../json/jsonc.js";
-import { createConfigLoader, validateConfig } from "./config_loader.js";
+import { loadConfig, validateConfig } from "./config_loader.js";
 import { CONFIG_TEMPLATE, DEFAULT_CONFIG_FILENAME } from "./config_template.js";
 
 const MINIMAL = { workspaceTypes: { "apps/*": { type: "app" } } };
@@ -210,7 +212,7 @@ describe("validateConfig", () => {
 	});
 });
 
-describe("createConfigLoader", () => {
+describe("loadConfig", () => {
 	const root = "/repo";
 	const defaultPath = `${root}/${DEFAULT_CONFIG_FILENAME}`;
 
@@ -224,11 +226,7 @@ describe("createConfigLoader", () => {
 }`,
 		});
 		const logger = createCapturingLogger();
-		const config = await createConfigLoader().load(
-			{ rootDir: root },
-			logger,
-			fs,
-		);
+		const config = await runWith(loadConfig({ rootDir: root }), { fs, logger });
 		expect(config.workspaceTypes["apps/*"]?.type).toBe("app");
 		expect(logger.messages.info).toEqual([
 			`Loading config from ${defaultPath}`,
@@ -239,10 +237,9 @@ describe("createConfigLoader", () => {
 		const fs = createMemoryFs({
 			[`${root}/config/custom.jsonc`]: JSON.stringify(MINIMAL),
 		});
-		const config = await createConfigLoader().load(
-			{ rootDir: root, configPath: "config/custom.jsonc" },
-			createCapturingLogger(),
-			fs,
+		const config = await runWith(
+			loadConfig({ rootDir: root, configPath: "config/custom.jsonc" }),
+			{ fs },
 		);
 		expect(Object.keys(config.workspaceTypes)).toEqual(["apps/*"]);
 	});
@@ -251,10 +248,9 @@ describe("createConfigLoader", () => {
 		const fs = createMemoryFs({
 			"/elsewhere/c.jsonc": JSON.stringify(MINIMAL),
 		});
-		const config = await createConfigLoader().load(
-			{ rootDir: root, configPath: "/elsewhere/c.jsonc" },
-			createCapturingLogger(),
-			fs,
+		const config = await runWith(
+			loadConfig({ rootDir: root, configPath: "/elsewhere/c.jsonc" }),
+			{ fs },
 		);
 		expect(config.workspaceDependencyVersion).toBe("workspace:*");
 	});
@@ -262,20 +258,18 @@ describe("createConfigLoader", () => {
 	it("fails without creating a file when --config doesn't exist", async () => {
 		const fs = createMemoryFs();
 		await expect(
-			createConfigLoader().load(
-				{ rootDir: root, configPath: "missing.jsonc" },
-				createCapturingLogger(),
+			runWith(loadConfig({ rootDir: root, configPath: "missing.jsonc" }), {
 				fs,
-			),
+			}),
 		).rejects.toThrow(`Config file not found: ${root}/missing.jsonc`);
 		expect(fs.files).toEqual({});
 	});
 
 	it("writes the template and stops when no config exists", async () => {
 		const fs = createMemoryFs();
-		const error = await createConfigLoader()
-			.load({ rootDir: root }, createCapturingLogger(), fs)
-			.catch((e: unknown) => e);
+		const error = await runWith(loadConfig({ rootDir: root }), { fs }).catch(
+			(e: unknown) => e,
+		);
 		expect(error).toBeInstanceOf(ConfigurationError);
 		expect((error as Error).message).toContain(
 			`Created a config template at ${defaultPath}`,
@@ -288,7 +282,7 @@ describe("createConfigLoader", () => {
 			[defaultPath]: '{\n\t"workspaceTypes": {\n\t\t"apps/*": tru\n\t}\n}',
 		});
 		await expect(
-			createConfigLoader().load({ rootDir: root }, createCapturingLogger(), fs),
+			runWith(loadConfig({ rootDir: root }), { fs }),
 		).rejects.toThrow(`${defaultPath}:3:13: invalid JSON`);
 	});
 
@@ -296,9 +290,9 @@ describe("createConfigLoader", () => {
 		const fs = createMemoryFs({
 			[defaultPath]: JSON.stringify({ bogus: 1, defaultDependencies: 2 }),
 		});
-		const error = (await createConfigLoader()
-			.load({ rootDir: root }, createCapturingLogger(), fs)
-			.catch((e: unknown) => e)) as ConfigurationError;
+		const error = (await runWith(loadConfig({ rootDir: root }), { fs }).catch(
+			(e: unknown) => e,
+		)) as ConfigurationError;
 		expect(error).toBeInstanceOf(ConfigurationError);
 		expect(error.message).toContain(`Invalid configuration in ${defaultPath}`);
 		expect(error.problems).toEqual([
@@ -312,7 +306,7 @@ describe("createConfigLoader", () => {
 describe("CONFIG_TEMPLATE", () => {
 	it("parses and validates", () => {
 		const { config, problems } = validateConfig(
-			parseJsonc(CONFIG_TEMPLATE, "template"),
+			Effect.runSync(parseJsonc(CONFIG_TEMPLATE, "template")),
 		);
 		expect(problems).toEqual([]);
 		expect(Object.keys(config?.workspaceTypes ?? {})).toEqual([

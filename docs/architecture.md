@@ -4,7 +4,7 @@ A short map of the code for contributors.
 
 ## Flow
 
-`serenity-now` runs the same phases for every command (`src/core/repo_manager.ts`):
+`serenity-now` runs the same phases for every command (`analyzeWorkspace` and `syncFiles` in `src/workflow.ts`):
 
 1. **Load config** (`infra/phases/config_loader.ts`): parse and validate `serenity-now.config.jsonc`, collecting every problem.
 2. **Discover workspace** (`infra/phases/workspace_discovery.ts`): find workspace `package.json` files from the root `workspaces` globs and match each project to the first `workspaceTypes` pattern it fits.
@@ -16,8 +16,8 @@ A short map of the code for contributors.
 
 ## Layout
 
-- `src/core/`: domain types, ports, and pure logic (graph, sync plan, unused exports). No IO.
-- `src/infra/`: adapters for ports.
+- `src/core/`: domain types, services (`services.ts`), tagged errors (`errors.ts`) and pure logic (graph, sync plan, unused exports). No IO.
+- `src/infra/`: layers for the services (`fs/`, `logger/`, and `layer.ts`, which puts the Node ones together) and the phases.
   - `typescript/`: the TS 7 API (`typescript/unstable/sync`).
     - `session.ts` loads configs and decides which files each project owns.
     - `imports.ts` and `exports.ts` read the AST and checker.
@@ -25,14 +25,24 @@ A short map of the code for contributors.
   - `json/`: JSONC parsing and comment-preserving edits.
   - `glob/`: the single glob matcher (picomatch) every pattern option uses.
 - `src/interface/cli/`: argument parsing (`node:util` `parseArgs`, built from `src/docs/content.ts`), help, the command runner and output formatters.
-- `src/test_support/`: shared test helpers (in-memory filesystem, temp repos, capturing logger). Excluded from the build.
+- `src/test_support/`: shared test helpers (in-memory filesystem and capturing logger layers, `runWith`, temp repos). Excluded from the build.
 - `website/`: the docs site (Vite + React), a Bun workspace so its dependencies never ship with serenity-now. The Docs view renders the root `README.md`, and the command cards come from `src/docs/content.ts`, so both stay in step with the CLI. The terminal demos in `website/src/demos.ts` are captured CLI output from `example/` and need updating when output formats change. `bun run dev` at the root runs it with hot reload, including edits to the README and `content.ts`; `.github/workflows/docs.yml` deploys it to GitHub Pages from `main`.
+
+## Effect
+
+serenity-now is written with [Effect](https://effect.website) 4, pinned to an exact version like `typescript`.
+
+- **Services:** `FileSystem`, `Logger` and `PackageJsonFinder` (`core/services.ts`) are `Context.Service`s. The Node layers live in `infra/`; tests swap in the memory file system and capturing logger instead of mocking modules. The phases are plain functions (`Effect.fnUntraced`), not services.
+- **Errors:** expected failures are `Schema.TaggedError`s in the error channel: `ConfigurationError` (a problem the user fixes, listing every problem found) and `FileError` (a failed read or write). `UsageError` is the CLI's. Anything else is a defect, reported as `serenity-now failed: …`.
+- **Running:** `src/cli.ts` is the only place an effect is run. `runCli` reports every failure itself, so its effect never fails. Tests run effects with `Effect.runPromise` / `runSync`, which reject or throw with the tagged error itself, so `rejects.toThrow(...)` assertions work unchanged.
+- **Config:** `serenity-now.config.jsonc` is decoded with Effect Schema (`errors: "all"`, `onExcessProperty: "error"`). `describeIssue` in `config_loader.ts` turns Schema's issues into the CLI's messages, guided by each schema's `expected` or `problem` annotation.
+- **Not used, on purpose:** Effect's CLI module, which would change the help and error output and needs `@effect/platform-node`; `NodeRuntime`; and Effect's own logger, whose format isn't the CLI's. The glob matcher stays picomatch: `path.matchesGlob` has no `dot` option, so it would match different paths.
 
 ## TypeScript 7
 
 TypeScript 7 is the native (Go) compiler. Its JavaScript API is `typescript/unstable/sync`, which talks to a `tsgo` process over a pipe. Two things to know:
 
-- Each session spawns a process; `openTypeScriptSession` must always be followed by `close()`.
+- Each session spawns a process. `openTypeScriptSession` acquires it in a `Scope` and closes it when the scope ends (`analyzeSources` is `Effect.scoped`), on failure and interruption too. Programs and checkers are only usable inside that scope.
 - `checker.getAliasedSymbol` crashes the server if called on a symbol that isn't an alias. Check `SymbolFlags.Alias` first.
 
 The API is marked unstable, so `typescript` is pinned to an exact version.

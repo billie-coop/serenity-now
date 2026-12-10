@@ -1,3 +1,4 @@
+import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
 import type {
@@ -7,7 +8,10 @@ import type {
 	WorkspaceImport,
 } from "../../core/types.js";
 import { makeConfig } from "../../test_support/builders.js";
-import { createCapturingLogger } from "../../test_support/logger.js";
+import {
+	type CapturingLogger,
+	createCapturingLogger,
+} from "../../test_support/logger.js";
 import {
 	createTempRepo,
 	monorepo,
@@ -15,9 +19,35 @@ import {
 	sharedPackage,
 	type TempRepo,
 } from "../../test_support/temp_repo.js";
-import { nodeFileSystem } from "../fs/node_fs.js";
-import { createSourceAnalyzer } from "./source_analyzer.js";
-import { createWorkspaceDiscovery } from "./workspace_discovery.js";
+import {
+	nodeFileSystemLayer,
+	nodePackageJsonFinderLayer,
+} from "../fs/node_fs.js";
+import { analyzeSources } from "./source_analyzer.js";
+import { discoverWorkspace } from "./workspace_discovery.js";
+
+/** Discovers the workspace on disk, then analyzes it. */
+function discoverAndAnalyze(
+	rootDir: string,
+	config: SyncConfig,
+	includeExports: boolean,
+	logger: CapturingLogger,
+): Promise<SourceAnalysis> {
+	return Effect.runPromise(
+		discoverWorkspace(config, { rootDir }).pipe(
+			Effect.flatMap((inventory) =>
+				analyzeSources(inventory, config, { includeExports }),
+			),
+			Effect.provide(
+				Layer.mergeAll(
+					nodeFileSystemLayer,
+					nodePackageJsonFinderLayer,
+					logger.layer,
+				),
+			),
+		),
+	);
+}
 
 const repos: TempRepo[] = [];
 afterEach(() => {
@@ -29,23 +59,17 @@ async function analyze(
 	options: {
 		config?: Partial<SyncConfig>;
 		includeExports?: boolean;
-		logger?: ReturnType<typeof createCapturingLogger>;
+		logger?: CapturingLogger;
 	} = {},
 ): Promise<SourceAnalysis> {
 	const repo = createTempRepo(monorepo(files));
 	repos.push(repo);
 	const config = makeConfig(options.config);
 	const logger = options.logger ?? createCapturingLogger();
-	const inventory = await createWorkspaceDiscovery().discover(
+	return discoverAndAnalyze(
+		repo.root,
 		config,
-		{ rootDir: repo.root },
-		logger,
-		nodeFileSystem,
-	);
-	return createSourceAnalyzer().analyze(
-		inventory,
-		config,
-		{ includeExports: options.includeExports ?? false },
+		options.includeExports ?? false,
 		logger,
 	);
 }
@@ -315,18 +339,7 @@ describe("source analyzer: which files belong to a project", () => {
 			},
 		});
 		const logger = createCapturingLogger();
-		const inventory = await createWorkspaceDiscovery().discover(
-			config,
-			{ rootDir: repo.root },
-			logger,
-			nodeFileSystem,
-		);
-		const analysis = await createSourceAnalyzer().analyze(
-			inventory,
-			config,
-			{ includeExports: false },
-			logger,
-		);
+		const analysis = await discoverAndAnalyze(repo.root, config, false, logger);
 		const outer = scanned(analysis.projects["@x/outer"]);
 		expect(outer.fileCount).toBe(1);
 		expect(outer.imports).toEqual([]);

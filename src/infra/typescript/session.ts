@@ -1,12 +1,16 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { globSync } from "tinyglobby";
+import { Effect, type Scope } from "effect";
 import {
 	API,
 	DiagnosticCategory,
 	type Project,
 } from "typescript/unstable/sync";
-import { ConfigurationError, throwIfProblems } from "../../core/errors.js";
+import {
+	type ConfigurationError,
+	configurationError,
+	failIfProblems,
+} from "../../core/errors.js";
 import { isJsonObject } from "../../core/json.js";
 import type { ProjectInfo, ProjectInventory } from "../../core/types.js";
 import { createMatcher } from "../glob/patterns.js";
@@ -30,10 +34,8 @@ export interface ProjectSources {
 	files: Map<string, ConfigUnit>;
 }
 
-export interface TypeScriptSession {
-	sources: Map<string, ProjectSources>;
-	close(): void;
-}
+/** Every workspace project's sources, by project id. */
+export type TypeScriptSources = Map<string, ProjectSources>;
 
 /**
  * Loads every tsconfig of every workspace project through the TypeScript API:
@@ -43,87 +45,85 @@ export interface TypeScriptSession {
  *
  * Nested configs are only read, never written: their files count as the
  * project's sources. A project owns the files its configs include that live
- * under its root and not under a nested workspace project. Throws a
+ * under its root and not under a nested workspace project. Fails with a
  * ConfigurationError if any tsconfig has errors.
+ *
+ * The session's tsgo process stays open until the scope closes: the projects'
+ * programs and checkers are only usable until then.
  */
-export function openTypeScriptSession(
+export const openTypeScriptSession = Effect.fnUntraced(function* (
 	inventory: ProjectInventory,
 	excludePatterns: string[],
-): TypeScriptSession {
+): Effect.fn.Return<TypeScriptSources, ConfigurationError, Scope.Scope> {
 	const projects = Object.values(inventory.projects);
 	const owner = ownerLookup(projects);
 	const isExcluded = createMatcher(excludePatterns);
 	const configsByProject = new Map<string, string[]>();
 	for (const project of projects) {
-		const configs = projectConfigs(project, owner, isExcluded);
+		const configs = yield* projectConfigs(project, owner, isExcluded);
 		if (configs.length > 0) configsByProject.set(project.id, configs);
 	}
 
-	const api = new API({});
-	try {
-		const snapshot = api.updateSnapshot({
-			openProjects: [...configsByProject.values()].flat(),
-		});
-		const sources = new Map<string, ProjectSources>();
-		const problems: string[] = [];
+	const api = yield* Effect.acquireRelease(
+		Effect.sync(() => new API({})),
+		(api) => Effect.sync(() => api.close()),
+	);
+	const snapshot = api.updateSnapshot({
+		openProjects: [...configsByProject.values()].flat(),
+	});
+	const sources = new Map<string, ProjectSources>();
+	const problems: string[] = [];
 
-		for (const [projectId, configPaths] of configsByProject) {
-			const project = inventory.projects[projectId] as ProjectInfo;
-			const units: ConfigUnit[] = [];
-			const files = new Map<string, ConfigUnit>();
+	for (const [projectId, configPaths] of configsByProject) {
+		const project = inventory.projects[projectId] as ProjectInfo;
+		const units: ConfigUnit[] = [];
+		const files = new Map<string, ConfigUnit>();
 
-			for (const configPath of configPaths) {
-				const tsProject = snapshot.getProject(configPath);
-				if (!tsProject) {
-					problems.push(`${configPath}: TypeScript could not load this config`);
-					continue;
-				}
-				// Program diagnostics include compiler options TypeScript 7 removed (baseUrl, ...).
-				for (const d of [
-					...tsProject.program.getConfigFileParsingDiagnostics(),
-					...tsProject.program.getProgramDiagnostics(),
-				]) {
-					if (d.category === DiagnosticCategory.Error) {
-						problems.push(
-							`${d.fileName ?? configPath}: TS${d.code}: ${d.text}`,
-						);
-					}
-				}
-				const options = tsProject.compilerOptions;
-				const unit: ConfigUnit = {
-					configPath,
-					project: tsProject,
-					outDir:
-						typeof options.outDir === "string" ? options.outDir : undefined,
-					rootDir:
-						typeof options.rootDir === "string"
-							? options.rootDir
-							: dirname(configPath),
-				};
-				units.push(unit);
-
-				for (const file of tsProject.rootFiles) {
-					if (
-						files.has(file) ||
-						/[\\/]node_modules[\\/]/.test(file) ||
-						owner(file) !== projectId ||
-						isExcluded(relative(project.root, file).replaceAll("\\", "/"))
-					) {
-						continue;
-					}
-					files.set(file, unit);
+		for (const configPath of configPaths) {
+			const tsProject = snapshot.getProject(configPath);
+			if (!tsProject) {
+				problems.push(`${configPath}: TypeScript could not load this config`);
+				continue;
+			}
+			// Program diagnostics include compiler options TypeScript 7 removed (baseUrl, ...).
+			for (const d of [
+				...tsProject.program.getConfigFileParsingDiagnostics(),
+				...tsProject.program.getProgramDiagnostics(),
+			]) {
+				if (d.category === DiagnosticCategory.Error) {
+					problems.push(`${d.fileName ?? configPath}: TS${d.code}: ${d.text}`);
 				}
 			}
-			sources.set(projectId, { units, files });
-		}
+			const options = tsProject.compilerOptions;
+			const unit: ConfigUnit = {
+				configPath,
+				project: tsProject,
+				outDir: typeof options.outDir === "string" ? options.outDir : undefined,
+				rootDir:
+					typeof options.rootDir === "string"
+						? options.rootDir
+						: dirname(configPath),
+			};
+			units.push(unit);
 
-		throwIfProblems("TypeScript configuration errors", problems);
-		return { sources, close: () => api.close() };
-	} catch (error) {
-		api.close();
-		throw error;
+			for (const file of tsProject.rootFiles) {
+				if (
+					files.has(file) ||
+					/[\\/]node_modules[\\/]/.test(file) ||
+					owner(file) !== projectId ||
+					isExcluded(relative(project.root, file).replaceAll("\\", "/"))
+				) {
+					continue;
+				}
+				files.set(file, unit);
+			}
+		}
+		sources.set(projectId, { units, files });
 	}
-}
+
+	yield* failIfProblems("TypeScript configuration errors", problems);
+	return sources;
+});
 
 /**
  * The project's tsconfig.json, then every tsconfig.json in its
@@ -131,15 +131,16 @@ export function openTypeScriptSession(
  * inside the project. References to other workspace projects are
  * dependencies, not part of this project.
  */
-function projectConfigs(
+const projectConfigs = Effect.fnUntraced(function* (
 	project: ProjectInfo,
 	owner: (file: string) => string | undefined,
 	isExcluded: (relativePath: string) => boolean,
-): string[] {
+): Effect.fn.Return<string[], ConfigurationError> {
 	const nested = globSync("**/tsconfig.json", {
 		cwd: project.root,
-		ignore: ["**/node_modules/**"],
+		exclude: ["**/node_modules"],
 	})
+		.map((path) => path.replaceAll("\\", "/"))
 		.filter((path) => !isExcluded(path))
 		.sort()
 		.map((path) => join(project.root, path))
@@ -155,7 +156,10 @@ function projectConfigs(
 		if (ordered.includes(configPath)) continue;
 		ordered.push(configPath);
 
-		const config = parseJsonc(readFileSync(configPath, "utf-8"), configPath);
+		const config = yield* parseJsonc(
+			readFileSync(configPath, "utf-8"),
+			configPath,
+		);
 		const references =
 			isJsonObject(config) && Array.isArray(config.references)
 				? config.references
@@ -169,7 +173,7 @@ function projectConfigs(
 					: target;
 			if (owner(refConfig) !== project.id) continue;
 			if (!existsSync(refConfig)) {
-				throw new ConfigurationError(
+				return yield* configurationError(
 					`${configPath} references ${ref.path}, which does not exist`,
 				);
 			}
@@ -177,7 +181,7 @@ function projectConfigs(
 		}
 	}
 	return ordered;
-}
+});
 
 /** Maps a file to the workspace project whose root most closely contains it. */
 function ownerLookup(

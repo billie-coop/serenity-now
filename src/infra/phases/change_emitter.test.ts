@@ -7,8 +7,9 @@ import {
 	ROOT,
 } from "../../test_support/builders.js";
 import { createCapturingLogger } from "../../test_support/logger.js";
-import { createMemoryFs } from "../../test_support/memory_fs.js";
-import { createChangeEmitter } from "./change_emitter.js";
+import { createMemoryFs, type MemoryFs } from "../../test_support/memory_fs.js";
+import { runWith } from "../../test_support/run.js";
+import { emitChanges } from "./change_emitter.js";
 
 const ui = makeProject("@acme/ui");
 const web = makeProject("web", {
@@ -44,7 +45,7 @@ function files(overrides: Record<string, string> = {}) {
 }
 
 async function emit(
-	fs: ReturnType<typeof createMemoryFs>,
+	fs: MemoryFs,
 	options: { dryRun?: boolean; scanned?: boolean } = {},
 ) {
 	const graph = makeGraph(inventory, { web: ["@acme/ui"] });
@@ -52,13 +53,12 @@ async function emit(
 		(graph.projects.web as { scanned: boolean }).scanned = false;
 	}
 	const logger = createCapturingLogger();
-	const result = await createChangeEmitter().emit(
-		graph,
-		inventory,
-		makeConfig(),
-		{ rootDir: ROOT, dryRun: options.dryRun },
-		logger,
-		fs,
+	const result = await runWith(
+		emitChanges(graph, inventory, makeConfig(), {
+			rootDir: ROOT,
+			dryRun: options.dryRun,
+		}),
+		{ fs, logger },
 	);
 	return { result, logger };
 }
@@ -168,13 +168,11 @@ describe("change emitter", () => {
 			[UI_PKG]: '{ "name": "@acme/ui" }',
 			[UI_TSCONFIG]: "{}",
 		});
-		const result = await createChangeEmitter().emit(
-			makeGraph(inv, { docs: ["@acme/ui"] }),
-			inv,
-			makeConfig(),
-			{ rootDir: ROOT },
-			createCapturingLogger(),
-			fs,
+		const result = await runWith(
+			emitChanges(makeGraph(inv, { docs: ["@acme/ui"] }), inv, makeConfig(), {
+				rootDir: ROOT,
+			}),
+			{ fs },
 		);
 		expect(result.fileChanges.map((c) => c.filePath)).toEqual([
 			`${ROOT}/apps/docs/package.json`,

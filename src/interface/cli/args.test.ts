@@ -1,5 +1,10 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vite-plus/test";
-import { parseCliArgs, UsageError } from "./args.js";
+import { parseCliArgs as parseCliArgsEffect, UsageError } from "./args.js";
+
+/** Parses, throwing the UsageError. */
+const parseCliArgs = (argv: string[]) =>
+	Effect.runSync(parseCliArgsEffect(argv));
 
 describe("parseCliArgs", () => {
 	test("defaults to sync with every flag off", () => {

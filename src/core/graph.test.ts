@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vite-plus/test";
 import {
 	makeAnalysis,
@@ -7,7 +8,11 @@ import {
 	makeProject,
 } from "../test_support/builders.js";
 import { ConfigurationError } from "./errors.js";
-import { resolveGraph } from "./graph.js";
+import { resolveGraph as resolveGraphEffect } from "./graph.js";
+
+/** Runs resolveGraph, throwing its ConfigurationError. */
+const resolveGraph = (...args: Parameters<typeof resolveGraphEffect>) =>
+	Effect.runSync(resolveGraphEffect(...args));
 
 const deps = (graph: ReturnType<typeof resolveGraph>, id: string) =>
 	Object.keys(graph.projects[id]?.dependencies ?? {}).sort();

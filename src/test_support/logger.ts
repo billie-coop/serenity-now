@@ -1,28 +1,34 @@
-import type { LoggerPort } from "../core/ports.js";
+import { Effect, Layer } from "effect";
+import { Logger } from "../core/services.js";
 
-/** A logger that records every message by level. */
-export function createCapturingLogger(): LoggerPort & {
-	messages: Record<
-		"phase" | "info" | "warn" | "error" | "debug" | "success",
-		string[]
-	>;
-} {
-	const messages = {
-		phase: [] as string[],
-		info: [] as string[],
-		warn: [] as string[],
-		error: [] as string[],
-		debug: [] as string[],
-		success: [] as string[],
+type Level = "phase" | "info" | "warn" | "error" | "debug" | "success";
+
+/** A Logger that records every message by level. */
+export function createCapturingLogger() {
+	const messages: Record<Level, string[]> = {
+		phase: [],
+		info: [],
+		warn: [],
+		error: [],
+		debug: [],
+		success: [],
 	};
+	const record = (level: Level) => (message: string) =>
+		Effect.sync(() => {
+			messages[level].push(message);
+		});
 	return {
 		messages,
-		phase: (m) => messages.phase.push(m),
-		info: (m) => messages.info.push(m),
-		warn: (m) => messages.warn.push(m),
-		error: (m) => messages.error.push(m),
-		debug: (m) => messages.debug.push(m),
-		success: (m) => messages.success.push(m),
-		getWarnings: () => [...messages.warn],
+		layer: Layer.succeed(Logger, {
+			phase: record("phase"),
+			info: record("info"),
+			warn: record("warn"),
+			error: record("error"),
+			debug: record("debug"),
+			success: record("success"),
+			warnings: Effect.sync(() => [...messages.warn]),
+		}),
 	};
 }
+
+export type CapturingLogger = ReturnType<typeof createCapturingLogger>;

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
 	applyEdits,
 	type FormattingOptions,
@@ -9,16 +10,22 @@ import {
 	parseTree,
 	printParseErrorCode,
 } from "jsonc-parser";
-import { ConfigurationError } from "../../core/errors.js";
+import {
+	type ConfigurationError,
+	configurationError,
+} from "../../core/errors.js";
 import type { JsonEdit } from "../../core/json.js";
 import type { JsonValue } from "../../core/types.js";
 
 /**
  * Parses JSON with comments and trailing commas (the format of tsconfig.json
- * and serenity-now.config.jsonc). Throws a ConfigurationError pointing at the
- * first syntax error.
+ * and serenity-now.config.jsonc). Fails with a ConfigurationError pointing at
+ * the first syntax error.
  */
-export function parseJsonc(text: string, filePath: string): JsonValue {
+export function parseJsonc(
+	text: string,
+	filePath: string,
+): Effect.Effect<JsonValue, ConfigurationError> {
 	const errors: ParseError[] = [];
 	const value = parse(text, errors, {
 		allowTrailingComma: true,
@@ -27,11 +34,13 @@ export function parseJsonc(text: string, filePath: string): JsonValue {
 	const [first] = errors;
 	if (first) {
 		const { line, column } = lineAndColumn(text, first.offset);
-		throw new ConfigurationError(
-			`${filePath}:${line}:${column}: invalid JSON (${printParseErrorCode(first.error)})`,
+		return Effect.fail(
+			configurationError(
+				`${filePath}:${line}:${column}: invalid JSON (${printParseErrorCode(first.error)})`,
+			),
 		);
 	}
-	return value;
+	return Effect.succeed(value);
 }
 
 /**

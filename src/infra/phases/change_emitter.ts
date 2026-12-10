@@ -1,11 +1,12 @@
 import { join } from "node:path";
-import { ConfigurationError } from "../../core/errors.js";
+import { Effect } from "effect";
+import {
+	type ConfigurationError,
+	configurationError,
+	type FileError,
+} from "../../core/errors.js";
 import { isJsonObject } from "../../core/json.js";
-import type {
-	ChangeEmitterPort,
-	FileSystemPort,
-	LoggerPort,
-} from "../../core/ports.js";
+import { FileSystem, Logger } from "../../core/services.js";
 import {
 	type FilePlan,
 	planPackageJson,
@@ -22,79 +23,84 @@ import type {
 } from "../../core/types.js";
 import { applyJsonEdits, parseJsonc } from "../json/jsonc.js";
 
-export function createChangeEmitter(): ChangeEmitterPort {
-	return {
-		async emit(
-			graph: ResolvedGraph,
-			inventory: ProjectInventory,
-			config: SyncConfig,
-			options: RepoManagerOptions,
-			logger: LoggerPort,
-			fs: FileSystemPort,
-		): Promise<EmitResult> {
-			const result: EmitResult = { fileChanges: [], skippedProjects: [] };
+/**
+ * Brings each scanned project's package.json and tsconfig.json in line with
+ * the graph, or (dryRun) only reports what would change.
+ */
+export const emitChanges = Effect.fnUntraced(function* (
+	graph: ResolvedGraph,
+	inventory: ProjectInventory,
+	config: SyncConfig,
+	options: RepoManagerOptions,
+): Effect.fn.Return<
+	EmitResult,
+	ConfigurationError | FileError,
+	FileSystem | Logger
+> {
+	const logger = yield* Logger;
+	const result: EmitResult = { fileChanges: [], skippedProjects: [] };
 
-			for (const [projectId, resolved] of Object.entries(graph.projects)) {
-				if (!resolved.scanned) {
-					result.skippedProjects.push({
-						projectId,
-						reason: "its sources were not scanned",
-					});
-					continue;
-				}
+	for (const [projectId, resolved] of Object.entries(graph.projects)) {
+		if (!resolved.scanned) {
+			result.skippedProjects.push({
+				projectId,
+				reason: "its sources were not scanned",
+			});
+			continue;
+		}
 
-				const packageJsonPath = join(resolved.project.root, "package.json");
-				const change = await syncFile(
-					fs,
-					packageJsonPath,
-					(doc) => planPackageJson(resolved, doc, inventory, config),
-					options.dryRun ?? false,
-				);
-				if (change) result.fileChanges.push({ projectId, ...change });
+		const packageJsonPath = join(resolved.project.root, "package.json");
+		const change = yield* syncFile(
+			packageJsonPath,
+			(doc) => planPackageJson(resolved, doc, inventory, config),
+			options.dryRun ?? false,
+		);
+		if (change) result.fileChanges.push({ projectId, ...change });
 
-				const tsconfigPath = resolved.project.tsconfigPath;
-				if (tsconfigPath) {
-					const tsChange = await syncFile(
-						fs,
-						tsconfigPath,
-						(doc) => planTsconfig(resolved, doc, tsconfigPath, inventory),
-						options.dryRun ?? false,
-					);
-					if (tsChange) result.fileChanges.push({ projectId, ...tsChange });
-				}
-			}
-
-			const count = result.fileChanges.length;
-			logger.info(
-				count === 0
-					? "→ All files are in sync"
-					: options.dryRun
-						? `→ ${count} file(s) need updating`
-						: `→ Updated ${count} file(s)`,
+		const tsconfigPath = resolved.project.tsconfigPath;
+		if (tsconfigPath) {
+			const tsChange = yield* syncFile(
+				tsconfigPath,
+				(doc) => planTsconfig(resolved, doc, tsconfigPath, inventory),
+				options.dryRun ?? false,
 			);
-			return result;
-		},
-	};
-}
+			if (tsChange) result.fileChanges.push({ projectId, ...tsChange });
+		}
+	}
+
+	const count = result.fileChanges.length;
+	yield* logger.info(
+		count === 0
+			? "→ All files are in sync"
+			: options.dryRun
+				? `→ ${count} file(s) need updating`
+				: `→ Updated ${count} file(s)`,
+	);
+	return result;
+});
 
 /** Plans and (unless dryRun) writes one file. Returns undefined if it's already in sync. */
-async function syncFile(
-	fs: FileSystemPort,
+const syncFile = Effect.fnUntraced(function* (
 	filePath: string,
 	plan: (doc: JsonObject) => FilePlan,
 	dryRun: boolean,
-): Promise<Omit<FileChange, "projectId"> | undefined> {
-	const text = await fs.readText(filePath);
-	const doc = parseJsonc(text, filePath);
+): Effect.fn.Return<
+	Omit<FileChange, "projectId"> | undefined,
+	ConfigurationError | FileError,
+	FileSystem
+> {
+	const fs = yield* FileSystem;
+	const text = yield* fs.readText(filePath);
+	const doc = yield* parseJsonc(text, filePath);
 	if (!isJsonObject(doc)) {
-		throw new ConfigurationError(`${filePath} must contain a JSON object`);
+		return yield* configurationError(`${filePath} must contain a JSON object`);
 	}
 
 	const { edits, changes } = plan(doc);
 	if (edits.length === 0) return undefined;
 
 	if (!dryRun) {
-		await fs.writeText(filePath, applyJsonEdits(text, edits));
+		yield* fs.writeText(filePath, applyJsonEdits(text, edits));
 	}
 	return { filePath, changes };
-}
+});

@@ -1,4 +1,5 @@
 import { type ParseArgsConfig, parseArgs } from "node:util";
+import { Effect, Schema } from "effect";
 import { DOCS } from "../../docs/content.js";
 
 export type Command = (typeof DOCS.commands)[number]["name"];
@@ -14,9 +15,9 @@ export interface CliArgs {
 }
 
 /** The command line is invalid; the message says why. */
-export class UsageError extends Error {
-	override name = "UsageError";
-}
+export class UsageError extends Schema.TaggedError<UsageError>()("UsageError", {
+	message: Schema.String,
+}) {}
 
 const PARSE_OPTIONS: NonNullable<ParseArgsConfig["options"]> =
 	Object.fromEntries(
@@ -28,29 +29,30 @@ const PARSE_OPTIONS: NonNullable<ParseArgsConfig["options"]> =
 		]),
 	);
 
-export function parseCliArgs(argv: string[]): CliArgs {
-	let parsed: ReturnType<typeof parseArgs>;
-	try {
-		parsed = parseArgs({
-			args: argv,
-			options: PARSE_OPTIONS,
-			allowPositionals: true,
-			strict: true,
-		});
-	} catch (error) {
-		throw new UsageError((error as Error).message);
-	}
-
-	const { values, positionals } = parsed;
+export const parseCliArgs = Effect.fnUntraced(function* (
+	argv: string[],
+): Effect.fn.Return<CliArgs, UsageError> {
+	const { values, positionals } = yield* Effect.try({
+		try: () =>
+			parseArgs({
+				args: argv,
+				options: PARSE_OPTIONS,
+				allowPositionals: true,
+				strict: true,
+			}),
+		catch: (error) => new UsageError({ message: (error as Error).message }),
+	});
 	if (positionals.length > 1) {
-		throw new UsageError(`Expected one command, got: ${positionals.join(" ")}`);
+		return yield* new UsageError({
+			message: `Expected one command, got: ${positionals.join(" ")}`,
+		});
 	}
 	const commandNames: readonly string[] = DOCS.commands.map((c) => c.name);
 	const command = positionals[0] ?? "sync";
 	if (!commandNames.includes(command)) {
-		throw new UsageError(
-			`Unknown command "${command}". Commands: ${commandNames.join(", ")}`,
-		);
+		return yield* new UsageError({
+			message: `Unknown command "${command}". Commands: ${commandNames.join(", ")}`,
+		});
 	}
 
 	const args: CliArgs = {
@@ -68,10 +70,10 @@ export function parseCliArgs(argv: string[]): CliArgs {
 			(name) => values[name] === true,
 		);
 		if (syncOnly.length > 0) {
-			throw new UsageError(
-				`--${syncOnly.join(", --")} only applies to the sync command`,
-			);
+			return yield* new UsageError({
+				message: `--${syncOnly.join(", --")} only applies to the sync command`,
+			});
 		}
 	}
 	return args;
-}
+});
