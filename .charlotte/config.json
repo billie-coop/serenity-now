@@ -1,5 +1,7 @@
 {
-	"forge": { "adapter": "github" },
+	"release": {
+		"command": ["npx", "--no-install", "charlotte-github", "release"]
+	},
 	"products": {
 		"serenity-now": {
 			"name": "serenity-now",
@@ -19,7 +21,24 @@
 				"npm": {
 					"production": {
 						"adapter": "command",
-						"command": ["bash", ".github/scripts/publish-npm.sh"],
+						"command": [
+							"npx",
+							"--no-install",
+							"charlotte-npm",
+							"publish",
+							"--package",
+							".",
+							"--build",
+							"bun run build",
+							"--pack",
+							"bun",
+							"--imports",
+							"esm",
+							"--smoke",
+							"npx --no-install serenity-now --help",
+							"--provenance"
+						],
+						"dryRun": "command",
 						"from": "ci",
 						"rollback": "refuse"
 					}
@@ -27,7 +46,16 @@
 				"docs": {
 					"production": {
 						"adapter": "command",
-						"command": ["bash", ".github/scripts/deploy-docs.sh"],
+						"command": [
+							"npx",
+							"--no-install",
+							"charlotte-github",
+							"run-workflow",
+							"docs.yml",
+							"--input",
+							"ref={tag}"
+						],
+						"dryRun": "command",
 						"from": "anywhere"
 					}
 				}
