@@ -4,6 +4,8 @@
 
 mise pins Node and Bun (`mise.toml`); Bun installs. CI runs `bun run verify`
 on Node 22 and 24.
+Run Bun through mise (mise activated, or `mise x -- bun …`): a global Bun can be
+the wrong version.
 
 ```bash
 bun install
