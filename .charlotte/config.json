@@ -1,0 +1,37 @@
+{
+	"forge": { "adapter": "github" },
+	"products": {
+		"serenity-now": {
+			"name": "serenity-now",
+			"description": "Keeps TypeScript monorepo workspace dependencies, tsconfig paths and project references in sync with your imports",
+			"tagPrefix": "v",
+			"paths": [
+				"src/**",
+				"package.json",
+				"README.md",
+				"LICENSE",
+				"tsconfig.json",
+				"vite.config.ts"
+			],
+			"versionFiles": [{ "file": "package.json", "format": "json" }],
+			"changelog": "CHANGELOG.md",
+			"deploy": {
+				"npm": {
+					"production": {
+						"adapter": "command",
+						"command": ["bash", ".github/scripts/publish-npm.sh"],
+						"from": "ci",
+						"rollback": "refuse"
+					}
+				},
+				"docs": {
+					"production": {
+						"adapter": "command",
+						"command": ["bash", ".github/scripts/deploy-docs.sh"],
+						"from": "anywhere"
+					}
+				}
+			}
+		}
+	}
+}

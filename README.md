@@ -374,6 +374,8 @@ bun run cli --help     # run the CLI from source
 bun run dev            # run the docs site locally
 ```
 
+A pull request that changes the package adds a change file in `.charlotte/changes`, which becomes its line in the changelog: `bun run charlotte add serenity-now:patch --note "…"` (`minor`, or `none` for a change users won't notice). Releases are cut from them by [charlotte](https://github.com/billie-coop/charlotte).
+
 [`docs/architecture.md`](https://github.com/billie-coop/serenity-now/blob/main/docs/architecture.md) maps the code. The docs site lives in [`website/`](https://github.com/billie-coop/serenity-now/tree/main/website) and renders this README.
 
 ## License

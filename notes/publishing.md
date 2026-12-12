@@ -20,24 +20,33 @@ Update this file as things are decided or done.
   `DOCS.npmPackage` in `src/docs/content.ts` holds the name for the CLI help and the site; a
   test keeps it equal to package.json's `name`.
 - **The first version under the new name is 0.4.0.**
-- **Releases go through `.github/workflows/release.yml`** (renamed from `publish.yml`), with
-  npm trusted publishing (OIDC, no token). It is the same file as in seaq, hereabouts and
-  space-elevator, apart from the package's name and folder: manual only, dry run by default,
-  must run from `main`, refuses a version whose `v<version>` tag or npm version already
-  exists, then runs `bun run verify`, packs, installs the tarball in an empty project to
-  import the package and run `serenity-now --help`, and publishes with provenance and a
-  GitHub release. Bump `package.json` on `main` first.
-  - It gets Node and Bun from mise (`mise.toml`), as CI and the docs deploy do, then Node 24
-    from `actions/setup-node` for npm 11, which trusted publishing requires.
-  - It packs with `bun pm pack` and publishes that tarball with `npm publish`, since
-    `bun publish` has no trusted publishing yet. The smoke test installs the same tarball.
-  - It moves to a shared workflow in `billie-coop/.github` once that repo exists; the
-    trusted publisher on npmjs.com then needs pointing at it.
-  - It no longer bumps the version, keeps a `release` branch, or needs the `ADMIN_TOKEN`
-    secret. The `release` branch on origin is left as it was.
-  - devDependencies are stripped before packing, as in the other packages, and the
-    workflow fails if a `workspace:` or `catalog:` version is left in the packed
-    package.json.
+- **Releases go through charlotte** (from 2026-12-11, Stephen's ask for every Billie Co-op
+  open-source repo), set up the way charlotte releases itself; AGENTS.md's Releasing section
+  has the steps. Change files in `.charlotte/changes` set the version and the changelog, and
+  the Release workflow (`.github/workflows/release.yml`, still the trusted publisher's file)
+  runs `charlotte version`, `commit`, `push` and `release`, then deploys to two targets:
+  `npm` (`.github/scripts/publish-npm.sh`) and `docs` (`docs.yml` at the release tag,
+  through `.github/scripts/deploy-docs.sh`). charlotte records both deploys in
+  `.charlotte/deploys/serenity-now.json` on main.
+  - Manual only, dry run by default; only a dry run may run off `main`. The dry run cuts
+    the release on the runner and goes as far as `npm publish --dry-run`, pushing nothing.
+  - It runs `bun run verify` with mise's Node and Bun, then sets up Node 24 for npm 11,
+    which trusted publishing requires.
+  - The publish script packs with `bun pm pack` (devDependencies stripped, and no
+    `workspace:` or `catalog:` version left), installs the tarball in an empty project to
+    import the package and run `serenity-now --help`, and publishes it with `npm publish
+    --provenance`, since `bun publish` has no trusted publishing yet. Pre-releases go to
+    `next`.
+  - The docs deploy with each release instead of on every push to `main`, so the site
+    matches what's on npm.
+  - The version-bump pull request is gone, and so is the shared `release.yml` from
+    [oss](https://github.com/billie-coop/oss) that seaq, hereabouts and space-elevator had
+    too. Earlier, `release.yml` replaced `publish.yml`, which bumped the version on a
+    `release` branch with the `ADMIN_TOKEN` secret; that branch is left as it was.
+- **charlotte picks up at 0.4.0**, the version on npm and the newest tag (`v0.4.0`).
+  `package.json` had been bumped to 0.5.0 on `main` by hand for the Effect move, never
+  released; it went back to 0.4.0, and the 0.5.0 changelog notes became change files, so
+  charlotte's first release is 0.5.0 with those notes.
 - **`prepublishOnly` is removed.** It ran `biome check --write`, which could change files
   between the commit and the tarball; the release workflow runs the checks itself.
 - **All workflows use actions that run on Node 24** (`checkout@v6`, `setup-node@v6`,

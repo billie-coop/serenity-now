@@ -1,6 +1,6 @@
 {
 	"name": "@billie-coop/serenity-now",
-	"version": "0.5.0",
+	"version": "0.4.0",
 	"description": "Keeps TypeScript monorepo workspace dependencies, tsconfig paths and project references in sync with your imports",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -26,7 +26,8 @@
 		"test": "vp test",
 		"build": "vp pack && bun run --filter website build",
 		"verify": "biome check . && tsc -b && vp test && bun run build",
-		"cli": "tsx src/cli.ts"
+		"cli": "tsx src/cli.ts",
+		"charlotte": "charlotte"
 	},
 	"keywords": [
 		"monorepo",
@@ -57,6 +58,7 @@
 		"typescript": "7.0.2"
 	},
 	"devDependencies": {
+		"@billie-coop/charlotte": "0.1.0",
 		"@biomejs/biome": "2.4.14",
 		"@types/node": "24.12.3",
 		"@types/picomatch": "4.0.3",

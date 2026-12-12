@@ -1,15 +1,21 @@
 name: Deploy docs
+run-name: Deploy docs ${{ inputs.ref }}
+
+# Builds the docs site (website/) at a release tag and deploys it to GitHub
+# Pages at https://billie-coop.github.io/serenity-now/.
+#
+# charlotte runs this through its `docs` deploy target
+# (.github/scripts/deploy-docs.sh), from the Release workflow, so the docs
+# match the newest release on npm and charlotte records what's live. Run it
+# by hand only through `bun run charlotte deploy serenity-now production --target docs`.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "README.md"
-      - "serenity-now.gif"
-      - "src/docs/content.ts"
-      - "website/**"
-      - ".github/workflows/docs.yml"
   workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Release tag to build the docs from (v0.5.0)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -29,7 +35,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout the release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
 
       # mise installs the Node and Bun pinned in mise.toml
       - uses: jdx/mise-action@v5
