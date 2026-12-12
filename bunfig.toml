@@ -3,6 +3,5 @@
 # (a guard against compromised releases).
 exact = true
 minimumReleaseAge = 1209600
-# charlotte, Billie Co-op's own release tool, is pinned on purpose
-# (package.json) and can be newer than two weeks.
+# charlotte is Billie Co-op's own release tool, pinned in package.json.
 minimumReleaseAgeExcludes = ["@billie-coop/charlotte"]
