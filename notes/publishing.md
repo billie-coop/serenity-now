@@ -35,6 +35,10 @@ Update this file as things are decided or done.
     `forge`.
   - Manual only, dry run by default; only a dry run may run off `main`. The dry run cuts
     the release on the runner and goes as far as `npm publish --dry-run`, pushing nothing.
+    Since charlotte 0.2.1 it also checks the GitHub release (`release.dryRun: "command"`:
+    `charlotte-github release` checks the token, the repository and that the tag has no
+    release yet), and with no change file pending it cuts a test patch, labelled as one,
+    so a change to the release setup alone can be dry-run.
   - The whole job runs on Node 24 (`MISE_NODE_VERSION`), for npm 11, which trusted
     publishing requires; CI verifies on 22 and 24.
   - The npm target packs with `bun pm pack` (devDependencies stripped, and no
