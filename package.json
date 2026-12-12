@@ -58,7 +58,7 @@
 		"typescript": "7.0.2"
 	},
 	"devDependencies": {
-		"@billie-coop/charlotte": "0.1.0",
+		"@billie-coop/charlotte": "0.2.0",
 		"@biomejs/biome": "2.4.14",
 		"@types/node": "24.12.3",
 		"@types/picomatch": "4.0.3",

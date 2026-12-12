@@ -137,15 +137,17 @@ charlotte releases itself. The config, change files and deploy records live in
   one. Don't edit the version or write changelog sections by hand.
 - No version-bump pull request: run the Release workflow (`release.yml`) by
   hand from `main`, once as a dry run (the default), then with dry run
-  unticked. It runs `verify`, then `charlotte version` (package version,
+  unticked. It goes through charlotte's release action (pinned to charlotte's
+  tag), which runs `verify`, then `charlotte version` (package version,
   `CHANGELOG.md`, change files used up), `charlotte commit` and
   `charlotte push` (the release commit and its `v<version>` tag on main),
-  `charlotte release` (the GitHub release), and deploys the release to its two
-  targets.
-- Targets: `npm` (`.github/scripts/publish-npm.sh`: packs, tries the tarball,
-  publishes with trusted publishing and provenance; pre-releases to `next`) and
-  `docs` (`.github/scripts/deploy-docs.sh`: runs `docs.yml` at the tag and
-  waits). charlotte records each deploy in
+  `charlotte release` (the GitHub release, through `charlotte-github release`),
+  and deploys the release to its two targets.
+- Targets, both charlotte's building blocks: `npm` (`charlotte-npm publish`:
+  builds, packs with Bun, tries the tarball with an ESM import and
+  `serenity-now --help`, publishes with trusted publishing and provenance;
+  pre-releases to `next`) and `docs` (`charlotte-github run-workflow`: runs
+  `docs.yml` at the tag and waits). charlotte records each deploy in
   `.charlotte/deploys/serenity-now.json` on main; deploy only through
   `charlotte deploy`, or the record goes stale. Biome skips that folder, since
   charlotte writes it.

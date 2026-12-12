@@ -25,16 +25,21 @@ Update this file as things are decided or done.
   has the steps. Change files in `.charlotte/changes` set the version and the changelog, and
   the Release workflow (`.github/workflows/release.yml`, still the trusted publisher's file)
   runs `charlotte version`, `commit`, `push` and `release`, then deploys to two targets:
-  `npm` (`.github/scripts/publish-npm.sh`) and `docs` (`docs.yml` at the release tag,
-  through `.github/scripts/deploy-docs.sh`). charlotte records both deploys in
+  `npm` (`charlotte-npm publish`) and `docs` (`docs.yml` at the release tag, through
+  `charlotte-github run-workflow`). charlotte records both deploys in
   `.charlotte/deploys/serenity-now.json` on main.
+  - Since charlotte 0.2.0 (BC-1491) the workflow is charlotte's shared release action, and
+    the deploy targets are charlotte's npm and GitHub building blocks instead of the copied
+    `.github/scripts/publish-npm.sh` and `deploy-docs.sh`. The GitHub release comes from
+    the config's `release.command` (`charlotte-github release`); 0.2.0 no longer reads
+    `forge`.
   - Manual only, dry run by default; only a dry run may run off `main`. The dry run cuts
     the release on the runner and goes as far as `npm publish --dry-run`, pushing nothing.
-  - It runs `bun run verify` with mise's Node and Bun, then sets up Node 24 for npm 11,
-    which trusted publishing requires.
-  - The publish script packs with `bun pm pack` (devDependencies stripped, and no
+  - The whole job runs on Node 24 (`MISE_NODE_VERSION`), for npm 11, which trusted
+    publishing requires; CI verifies on 22 and 24.
+  - The npm target packs with `bun pm pack` (devDependencies stripped, and no
     `workspace:` or `catalog:` version left), installs the tarball in an empty project to
-    import the package and run `serenity-now --help`, and publishes it with `npm publish
+    import the package (ESM only: `exports` has no `require`) and run `serenity-now --help`, and publishes it with `npm publish
     --provenance`, since `bun publish` has no trusted publishing yet. Pre-releases go to
     `next`.
   - The docs deploy with each release instead of on every push to `main`, so the site
@@ -49,7 +54,7 @@ Update this file as things are decided or done.
   charlotte's first release is 0.5.0 with those notes.
 - **`prepublishOnly` is removed.** It ran `biome check --write`, which could change files
   between the commit and the tarball; the release workflow runs the checks itself.
-- **All workflows use actions that run on Node 24** (`checkout@v6`, `setup-node@v6`,
+- **All workflows use actions that run on Node 24** (`checkout@v6`,
   `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5`). GitHub deprecates
   Node 20 actions.
 - **Docs deploy to GitHub Pages** at `https://billie-coop.github.io/serenity-now/`, unchanged.
