@@ -12,8 +12,9 @@ name: Release
 #
 # Run it by hand from main: once as a dry run (the default), then with dry-run
 # unticked. The dry run cuts the release on the runner only, shows its diff,
-# and dry-runs each deploy (as far as `npm publish --dry-run`); it pushes
-# nothing.
+# checks the GitHub release (charlotte-github release, creating nothing) and
+# dry-runs each deploy (as far as `npm publish --dry-run`); it pushes nothing.
+# With no change file pending it cuts a labelled test patch instead.
 #
 # npm publishes with trusted publishing (OIDC), no NPM_TOKEN. The trusted
 # publisher on npmjs.com must be: owner billie-coop, repo serenity-now,
@@ -74,7 +75,7 @@ jobs:
 
       # The released files must pass the same checks (check), so main stays green.
       - name: Release
-        uses: billie-coop/charlotte/packages/charlotte/src/github/release@v0.2.0
+        uses: billie-coop/charlotte/packages/charlotte/src/github/release@v0.2.1
         with:
           product: serenity-now
           targets: npm docs
