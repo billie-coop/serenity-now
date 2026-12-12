@@ -119,3 +119,33 @@ This is a monorepo tool focused on:
 - Test error cases - missing configs should fail appropriately
 - Anything touching the TypeScript API uses real temp repos
   (`src/test_support/temp_repo.ts`); pure logic uses in-memory data
+
+## Releasing
+
+Releases go through [charlotte](https://github.com/billie-coop/charlotte)
+(`@billie-coop/charlotte`, a devDependency pinned exactly), set up the way
+charlotte releases itself. The config, change files and deploy records live in
+`.charlotte/`.
+
+- A pull request that changes the package (the `paths` in
+  `.charlotte/config.json`) adds a change file:
+  `bun run charlotte add serenity-now:patch --note "…"` (`minor`, `major`, or
+  `none` for a change users won't notice). The note is what users read in
+  `CHANGELOG.md` and the GitHub release. CI's Change files check fails without
+  one. Don't edit the version or write changelog sections by hand.
+- No version-bump pull request: run the Release workflow (`release.yml`) by
+  hand from `main`, once as a dry run (the default), then with dry run
+  unticked. It runs `verify`, then `charlotte version` (package version,
+  `CHANGELOG.md`, change files used up), `charlotte commit` and
+  `charlotte push` (the release commit and its `v<version>` tag on main),
+  `charlotte release` (the GitHub release), and deploys the release to its two
+  targets.
+- Targets: `npm` (`.github/scripts/publish-npm.sh`: packs, tries the tarball,
+  publishes with trusted publishing and provenance; pre-releases to `next`) and
+  `docs` (`.github/scripts/deploy-docs.sh`: runs `docs.yml` at the tag and
+  waits). charlotte records each deploy in
+  `.charlotte/deploys/serenity-now.json` on main; deploy only through
+  `charlotte deploy`, or the record goes stale. Biome skips that folder, since
+  charlotte writes it.
+- `bun run charlotte status` shows the version, the next release and the
+  pending change files.

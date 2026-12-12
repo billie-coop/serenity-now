@@ -27,3 +27,27 @@ jobs:
       # Biome, tsc -b, vp test, then the package and docs site builds
       - name: Verify
         run: bun run verify
+
+  # Releases go through charlotte: a pull request that changes the package
+  # (the paths in .charlotte/config.json) needs a change file in
+  # .charlotte/changes (bun run charlotte add).
+  change-files:
+    name: Change files
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # mise installs the Node and Bun pinned in mise.toml
+      - uses: jdx/mise-action@v5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check change files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bun run charlotte check --base "origin/$BASE_REF" --summary "$GITHUB_STEP_SUMMARY"

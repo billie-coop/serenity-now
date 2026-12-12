@@ -12,7 +12,8 @@
 			"!**/node_modules",
 			"!**/dist",
 			"!**/coverage",
-			"!**/example"
+			"!**/example",
+			"!.charlotte/deploys"
 		]
 	},
 	"formatter": {
