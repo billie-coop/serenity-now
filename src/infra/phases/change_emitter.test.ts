@@ -6,6 +6,7 @@ import {
 	makeProject,
 	ROOT,
 } from "../../test_support/builders.js";
+import { createRecordingCommandRunner } from "../../test_support/commands.js";
 import { createCapturingLogger } from "../../test_support/logger.js";
 import { createMemoryFs, type MemoryFs } from "../../test_support/memory_fs.js";
 import { runWith } from "../../test_support/run.js";
@@ -189,5 +190,124 @@ describe("change emitter", () => {
 	it("fails with the location of invalid JSON", async () => {
 		const fs = createMemoryFs(files({ [WEB_TSCONFIG]: '{\n\t"a": }' }));
 		await expect(emit(fs)).rejects.toThrow(`${WEB_TSCONFIG}:2:7: invalid JSON`);
+	});
+
+	describe("solution tsconfig", () => {
+		const ROOT_TSCONFIG = `${ROOT}/tsconfig.json`;
+		const sync = (
+			fs: MemoryFs,
+			solutionTsconfig = { path: "tsconfig.json", required: false },
+			dryRun = false,
+		) =>
+			runWith(
+				emitChanges(
+					makeGraph(inventory, { web: ["@acme/ui"] }),
+					inventory,
+					makeConfig({ solutionTsconfig }),
+					{ rootDir: ROOT, dryRun },
+				),
+				{ fs },
+			);
+
+		it("adds the projects missing from its references", async () => {
+			const fs = createMemoryFs(
+				files({
+					[WEB_TSCONFIG]: SYNCED_WEB_TSCONFIG,
+					[ROOT_TSCONFIG]:
+						'{\n\t"files": [],\n\t"references": [{ "path": "apps/web" }]\n}\n',
+				}),
+			);
+			const result = await sync(fs);
+			expect(result.fileChanges.at(-1)).toEqual({
+				projectId: "solution",
+				filePath: ROOT_TSCONFIG,
+				changes: [{ action: "add", description: 'reference "packages/ui"' }],
+			});
+			expect(JSON.parse(fs.files[ROOT_TSCONFIG] as string).references).toEqual([
+				{ path: "apps/web" },
+				{ path: "packages/ui" },
+			]);
+		});
+
+		it("reports drift in a dry run without writing", async () => {
+			const before = '{ "files": [] }\n';
+			const fs = createMemoryFs(files({ [ROOT_TSCONFIG]: before }));
+			const result = await sync(fs, undefined, true);
+			expect(result.fileChanges.map((c) => c.projectId)).toContain("solution");
+			expect(fs.files[ROOT_TSCONFIG]).toBe(before);
+		});
+
+		it("is skipped when the default tsconfig.json doesn't exist", async () => {
+			const result = await sync(createMemoryFs(files()));
+			expect(result.fileChanges.map((c) => c.projectId)).not.toContain(
+				"solution",
+			);
+		});
+
+		it("fails when a configured solution tsconfig doesn't exist", async () => {
+			await expect(
+				sync(createMemoryFs(files()), {
+					path: "tsconfig.solution.json",
+					required: true,
+				}),
+			).rejects.toThrow(
+				`solutionTsconfig is "tsconfig.solution.json", which does not exist in ${ROOT}`,
+			);
+		});
+	});
+
+	describe("formatCommand", () => {
+		const sync = (
+			fs: MemoryFs,
+			commands: ReturnType<typeof createRecordingCommandRunner>,
+			dryRun = false,
+		) =>
+			runWith(
+				emitChanges(
+					makeGraph(inventory, { web: ["@acme/ui"] }),
+					inventory,
+					makeConfig({ formatCommand: "vp fmt" }),
+					{ rootDir: ROOT, dryRun },
+				),
+				{ fs, commands },
+			);
+
+		it("runs on the files sync changed, relative to the root", async () => {
+			const commands = createRecordingCommandRunner();
+			await sync(createMemoryFs(files()), commands);
+			expect(commands.calls).toEqual([
+				{
+					command: "vp fmt",
+					args: ["apps/web/package.json", "apps/web/tsconfig.json"],
+					cwd: ROOT,
+				},
+			]);
+		});
+
+		it("doesn't run in a dry run or when nothing changed", async () => {
+			const commands = createRecordingCommandRunner();
+			await sync(createMemoryFs(files()), commands, true);
+			await sync(
+				createMemoryFs(
+					files({
+						[WEB_PKG]:
+							'{ "name": "web", "dependencies": { "@acme/ui": "workspace:*" } }',
+						[WEB_TSCONFIG]: SYNCED_WEB_TSCONFIG,
+					}),
+				),
+				commands,
+			);
+			expect(commands.calls).toEqual([]);
+		});
+
+		it("fails with the command's output when it fails", async () => {
+			const commands = createRecordingCommandRunner({
+				output: "bad file\n",
+				exitCode: 2,
+			});
+			await expect(sync(createMemoryFs(files()), commands)).rejects.toThrow(
+				"vp fmt exited with code 2:\nbad file",
+			);
+		});
 	});
 });

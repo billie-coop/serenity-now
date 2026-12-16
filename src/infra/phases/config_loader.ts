@@ -1,6 +1,7 @@
 import { isAbsolute, join } from "node:path";
 import { Effect, Result, Schema, type SchemaIssue } from "effect";
 import {
+	ConfigCreated,
 	ConfigurationError,
 	configurationError,
 	type FileError,
@@ -59,9 +60,33 @@ const WorkspaceTypeSchema = Schema.Struct({
 	),
 	packageJsonTemplate: Schema.optionalKey(JsonObjectSchema),
 	tsconfigTemplate: Schema.optionalKey(JsonObjectSchema),
+	published: Schema.optionalKey(
+		Schema.Boolean.annotate({ expected: "a boolean" }),
+	),
+	build: Schema.optionalKey(
+		Schema.Struct({
+			outDir: Schema.String.annotate({ expected: "a string" }),
+			rootDir: Schema.String.annotate({ expected: "a string" }),
+		}).annotate({
+			problem: ((field) =>
+				`${field} must be an object with "outDir" and "rootDir"`) satisfies Problem,
+		}),
+	),
 }).annotate({
 	problem: ((field) => `${field} must be an object`) satisfies Problem,
 });
+
+/** Files whose imports count as test-only when `testPatterns` isn't set. */
+export const DEFAULT_TEST_PATTERNS = [
+	"**/*.test.*",
+	"**/*.spec.*",
+	"**/*.bench.*",
+	"**/__tests__/**",
+	"test/**",
+	"tests/**",
+];
+
+const DEFAULT_SOLUTION_TSCONFIG = "tsconfig.json";
 
 /** serenity-now.config.jsonc, as written. */
 const ConfigSchema = Schema.Struct({
@@ -81,6 +106,18 @@ const ConfigSchema = Schema.Struct({
 	ignoreProjects: Schema.optionalKey(StringArray),
 	ignoreImports: Schema.optionalKey(StringArray),
 	excludePatterns: Schema.optionalKey(StringArray),
+	testPatterns: Schema.optionalKey(StringArray),
+	solutionTsconfig: Schema.optionalKey(
+		Schema.Union([Schema.String, Schema.Literal(false)]).annotate({
+			expected: "a path or false",
+		}),
+	),
+	formatCommand: Schema.optionalKey(
+		Schema.String.annotate({ expected: "a string" }),
+	),
+	syncCommand: Schema.optionalKey(
+		Schema.String.annotate({ expected: "a string" }),
+	),
 }).annotate({
 	problem: (() => "the configuration must be a JSON object") satisfies Problem,
 });
@@ -106,7 +143,9 @@ export function validateConfig(raw: JsonValue): {
 		const config: WorkspaceTypeConfig = {
 			type: entry.type,
 			requiresTsconfig: entry.requiresTsconfig ?? true,
+			published: entry.published ?? false,
 		};
+		if (entry.build) config.build = { ...entry.build };
 		if (entry.subType !== undefined) config.subType = entry.subType;
 		if (typeof entry.enforceNamePrefix === "string") {
 			config.enforceNamePrefix = entry.enforceNamePrefix;
@@ -129,6 +168,19 @@ export function validateConfig(raw: JsonValue): {
 			ignoreProjects: [...(value.ignoreProjects ?? [])],
 			ignoreImports: [...(value.ignoreImports ?? [])],
 			excludePatterns: [...(value.excludePatterns ?? [])],
+			testPatterns: [...(value.testPatterns ?? DEFAULT_TEST_PATTERNS)],
+			...(value.solutionTsconfig === false
+				? {}
+				: {
+						solutionTsconfig: {
+							path: value.solutionTsconfig ?? DEFAULT_SOLUTION_TSCONFIG,
+							required: value.solutionTsconfig !== undefined,
+						},
+					}),
+			...(value.formatCommand === undefined
+				? {}
+				: { formatCommand: value.formatCommand }),
+			syncCommand: value.syncCommand ?? "serenity-now",
 		},
 		problems: [],
 	};
@@ -199,14 +251,15 @@ function describeIssue(issue: SchemaIssue.Issue): string[] {
 
 /**
  * Reads and validates the config file: `--config` if given, otherwise
- * serenity-now.config.jsonc in the root, writing a template there (and
- * stopping) if it doesn't exist yet.
+ * serenity-now.config.jsonc in the root. If that doesn't exist yet, a sync
+ * writes the starter template there and stops with ConfigCreated; a dry run
+ * writes nothing and fails.
  */
 export const loadConfig = Effect.fnUntraced(function* (
 	options: RepoManagerOptions,
 ): Effect.fn.Return<
 	SyncConfig,
-	ConfigurationError | FileError,
+	ConfigurationError | ConfigCreated | FileError,
 	FileSystem | Logger
 > {
 	const fs = yield* FileSystem;
@@ -222,10 +275,13 @@ export const loadConfig = Effect.fnUntraced(function* (
 	} else {
 		configPath = join(options.rootDir, DEFAULT_CONFIG_FILENAME);
 		if (!(yield* fs.fileExists(configPath))) {
+			if (options.dryRun) {
+				return yield* configurationError(
+					`No ${DEFAULT_CONFIG_FILENAME} in ${options.rootDir}. Run serenity-now without --dry-run or --check to create one.`,
+				);
+			}
 			yield* fs.writeText(configPath, CONFIG_TEMPLATE);
-			return yield* configurationError(
-				`Created a config template at ${configPath}. Customize it and rerun.`,
-			);
+			return yield* new ConfigCreated({ path: configPath });
 		}
 	}
 

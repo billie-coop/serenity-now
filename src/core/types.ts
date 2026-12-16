@@ -32,6 +32,16 @@ export type WorkspaceSubType = (typeof WORKSPACE_SUB_TYPES)[number];
 
 export type WorkspaceType = "app" | "shared-package";
 
+/**
+ * Where a package's build output comes from: files under `outDir` are built
+ * from the matching files under `rootDir`. Both are relative to the project
+ * root.
+ */
+export interface BuildDirs {
+	outDir: string;
+	rootDir: string;
+}
+
 export interface WorkspaceTypeConfig {
 	type: WorkspaceType;
 	subType?: WorkspaceSubType;
@@ -39,6 +49,10 @@ export interface WorkspaceTypeConfig {
 	packageJsonTemplate?: JsonObject;
 	tsconfigTemplate?: JsonObject;
 	requiresTsconfig: boolean;
+	/** Published to npm: its exports are its public API. */
+	published: boolean;
+	/** Build output that isn't a tsconfig outDir (e.g. vp pack's dist/). */
+	build?: BuildDirs;
 }
 
 /** Fully validated configuration. Optional settings are normalized to their defaults. */
@@ -50,6 +64,18 @@ export interface SyncConfig {
 	ignoreProjects: string[];
 	ignoreImports: string[];
 	excludePatterns: string[];
+	/** Source files whose imports are development-only (tests, benchmarks). */
+	testPatterns: string[];
+	/**
+	 * The solution tsconfig whose references list every workspace project,
+	 * relative to the root. `required` when configured explicitly; the default
+	 * (tsconfig.json) is only synced if it exists.
+	 */
+	solutionTsconfig?: { path: string; required: boolean };
+	/** Run on the files sync changed, with their paths appended. */
+	formatCommand?: string;
+	/** The command named in --check's hint. */
+	syncCommand: string;
 }
 
 export interface PackageJson {
@@ -112,10 +138,18 @@ export interface WorkspaceImport {
 	sourceFile: string;
 	isTypeOnly: boolean;
 	bindings: ImportedBindings;
+	/** The importing file matches `testPatterns`. */
+	inTestFile: boolean;
 }
 
 export type ProjectScan =
-	| { status: "scanned"; fileCount: number; imports: WorkspaceImport[] }
+	| {
+			status: "scanned";
+			fileCount: number;
+			imports: WorkspaceImport[];
+			/** Workspace packages imported only through specifiers `ignoreImports` matches. */
+			ignoredDependencies: string[];
+	  }
 	/** The project's sources could not be read; it must not be modified. */
 	| { status: "skipped"; reason: string };
 
@@ -123,6 +157,14 @@ export type EntryPointResolution =
 	/** `path` is the TypeScript source entry point, relative to the project root. */
 	| { status: "resolved"; path: string }
 	| { status: "unresolved"; reason: string };
+
+/** A subpath a package's `exports` offers besides ".", and the source behind it. */
+export interface SubpathExport {
+	/** The exports key without "./", e.g. `books.json` or `utils/*`. */
+	subpath: string;
+	/** Files (or `*` patterns) to try, relative to the package root. */
+	targets: string[];
+}
 
 export interface ExportRecord {
 	exportName: string;
@@ -135,6 +177,8 @@ export interface ExportRecord {
 export interface SourceAnalysis {
 	projects: Record<string, ProjectScan>;
 	entryPoints: Record<string, EntryPointResolution>;
+	/** The subpaths each package's `exports` offers, mapped to their sources. */
+	subpaths: Record<string, SubpathExport[]>;
 	/** Whether each project's tsconfig.json sets `composite` (required to be referenced). */
 	composite: Record<string, boolean>;
 	/** Exports of each shared package's entry point (only when requested). */
@@ -147,8 +191,12 @@ export interface ResolvedDependency {
 	dependency: ProjectInfo;
 	/** Source entry point, relative to the dependency's root. */
 	entryPoint: string;
+	/** The dependency's other subpath exports. */
+	subpaths: SubpathExport[];
 	reason: "import" | "default";
 	sourceFiles: string[];
+	/** Imported only from test files. */
+	devOnly: boolean;
 }
 
 export interface ResolvedProject {
@@ -156,6 +204,8 @@ export interface ResolvedProject {
 	/** False when the project's sources were not scanned; its files are left untouched. */
 	scanned: boolean;
 	dependencies: Record<string, ResolvedDependency>;
+	/** Workspace packages imported only through ignored specifiers: their entries are left alone. */
+	ignored: string[];
 }
 
 export interface Cycle {
@@ -204,4 +254,6 @@ export interface PackageExportUsage {
 	usedExports: string[];
 	unusedExports: ExportRecord[];
 	totalExports: number;
+	/** Published: its exports are public API, so unused ones aren't reported. */
+	published: boolean;
 }

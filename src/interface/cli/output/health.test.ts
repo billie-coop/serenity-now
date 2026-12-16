@@ -64,4 +64,13 @@ describe("formatHealthReport", () => {
 		);
 		expect(lines).toContain("Not scanned (left untouched by sync): orphan");
 	});
+
+	test("a published package nobody in the repo depends on isn't unused", () => {
+		const inv = makeInventory([
+			makeProject("app", { relativeRoot: "apps/app", workspaceType: "app" }),
+			makeProject("lib", { workspaceConfig: { published: true } }),
+		]);
+		const text = formatHealthReport(makeGraph(inv, {})).join("\n");
+		expect(text).toContain("✓ Every shared package is used");
+	});
 });

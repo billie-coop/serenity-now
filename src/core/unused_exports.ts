@@ -6,7 +6,8 @@ import type {
 
 /**
  * Cross-references each shared package's exports with the imports found
- * across the workspace.
+ * across the workspace. A published package's exports are its public API, so
+ * none of them count as unused.
  */
 export function analyzeExportUsage(
 	inventory: ProjectInventory,
@@ -34,7 +35,9 @@ export function analyzeExportUsage(
 
 	const results: PackageExportUsage[] = [];
 	for (const [projectId, exports] of Object.entries(analysis.exports ?? {})) {
-		if (!inventory.projects[projectId]) continue;
+		const project = inventory.projects[projectId];
+		if (!project) continue;
+		const published = project.workspaceConfig.published;
 		const wholesale = usedWholesale.has(projectId);
 		const names = usedNames.get(projectId) ?? new Set<string>();
 
@@ -45,10 +48,12 @@ export function analyzeExportUsage(
 			usedExports: exports
 				.filter((e) => wholesale || names.has(e.exportName))
 				.map((e) => e.exportName),
-			unusedExports: wholesale
-				? []
-				: exports.filter((e) => !names.has(e.exportName)),
+			unusedExports:
+				wholesale || published
+					? []
+					: exports.filter((e) => !names.has(e.exportName)),
 			totalExports: exports.length,
+			published,
 		});
 	}
 

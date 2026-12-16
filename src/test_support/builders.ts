@@ -19,8 +19,12 @@ export const ROOT = "/repo";
 export function makeConfig(overrides: Partial<SyncConfig> = {}): SyncConfig {
 	return {
 		workspaceTypes: {
-			"apps/*": { type: "app", requiresTsconfig: true },
-			"packages/*": { type: "shared-package", requiresTsconfig: true },
+			"apps/*": { type: "app", requiresTsconfig: true, published: false },
+			"packages/*": {
+				type: "shared-package",
+				requiresTsconfig: true,
+				published: false,
+			},
 		},
 		workspaceDependencyVersion: "workspace:*",
 		defaultDependencies: [],
@@ -28,6 +32,8 @@ export function makeConfig(overrides: Partial<SyncConfig> = {}): SyncConfig {
 		ignoreProjects: [],
 		ignoreImports: [],
 		excludePatterns: [],
+		testPatterns: ["**/*.test.*", "test/**"],
+		syncCommand: "serenity-now",
 		...overrides,
 	};
 }
@@ -58,6 +64,7 @@ export function makeProject(
 		workspaceConfig: {
 			type: workspaceType,
 			requiresTsconfig: true,
+			published: false,
 			...overrides.workspaceConfig,
 		},
 	};
@@ -78,6 +85,7 @@ export function makeImport(
 		sourceFile: "src/index.ts",
 		isTypeOnly: false,
 		bindings,
+		inTestFile: false,
 		...overrides,
 	};
 }
@@ -93,6 +101,7 @@ export function makeAnalysis(
 	overrides: {
 		projects?: Record<string, ProjectScan>;
 		entryPoints?: Record<string, EntryPointResolution>;
+		subpaths?: SourceAnalysis["subpaths"];
 		composite?: Record<string, boolean>;
 		exports?: SourceAnalysis["exports"];
 	} = {},
@@ -108,12 +117,14 @@ export function makeAnalysis(
 			imports: (imports[id] ?? []).map((imp) =>
 				typeof imp === "string" ? makeImport(imp) : imp,
 			),
+			ignoredDependencies: [],
 		};
 		entryPoints[id] = { status: "resolved", path: "src/index.ts" };
 	}
 	return {
 		projects: { ...projects, ...overrides.projects },
 		entryPoints: { ...entryPoints, ...overrides.entryPoints },
+		subpaths: { ...overrides.subpaths },
 		composite: { ...composite, ...overrides.composite },
 		...(overrides.exports ? { exports: overrides.exports } : {}),
 	};
@@ -128,14 +139,17 @@ export function makeResolvedProject(
 	return {
 		project,
 		scanned: true,
+		ignored: [],
 		dependencies: Object.fromEntries(
 			dependencies.map((dep): [string, ResolvedDependency] => [
 				dep.id,
 				{
 					dependency: dep,
 					entryPoint: "src/index.ts",
+					subpaths: [],
 					reason: "import",
 					sourceFiles: ["src/index.ts"],
+					devOnly: false,
 				},
 			]),
 		),

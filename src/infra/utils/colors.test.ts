@@ -1,39 +1,37 @@
 import { describe, expect, it } from "vite-plus/test";
-import { bold, cyan, green, red, yellow } from "./colors.js";
+import { colorsEnabled, createColors } from "./colors.js";
 
 describe("colors", () => {
-	it("wraps text in bold ANSI codes", () => {
-		const result = bold("test");
-		expect(result).toContain("test");
-		expect(result).toContain("\x1b[1m");
-		expect(result).toContain("\x1b[0m");
+	it("wraps text in ANSI codes when enabled", () => {
+		const colors = createColors(true);
+		expect(colors.bold("a")).toBe("\x1b[1ma\x1b[0m");
+		expect(colors.red("a")).toBe("\x1b[31ma\x1b[0m");
+		expect(colors.green("a")).toBe("\x1b[32ma\x1b[0m");
+		expect(colors.yellow("a")).toBe("\x1b[33ma\x1b[0m");
+		expect(colors.cyan("a")).toBe("\x1b[36ma\x1b[0m");
 	});
 
-	it("wraps text in red ANSI codes", () => {
-		const result = red("error");
-		expect(result).toContain("error");
-		expect(result).toContain("\x1b[31m");
-		expect(result).toContain("\x1b[0m");
+	it("leaves text alone when disabled", () => {
+		const colors = createColors(false);
+		for (const color of [
+			colors.bold,
+			colors.red,
+			colors.green,
+			colors.yellow,
+			colors.cyan,
+		]) {
+			expect(color("a")).toBe("a");
+		}
 	});
 
-	it("wraps text in green ANSI codes", () => {
-		const result = green("success");
-		expect(result).toContain("success");
-		expect(result).toContain("\x1b[32m");
-		expect(result).toContain("\x1b[0m");
+	it("are enabled only for a terminal", () => {
+		expect(colorsEnabled({ isTTY: true }, {})).toBe(true);
+		expect(colorsEnabled({ isTTY: false }, {})).toBe(false);
+		expect(colorsEnabled({}, {})).toBe(false);
 	});
 
-	it("wraps text in yellow ANSI codes", () => {
-		const result = yellow("warning");
-		expect(result).toContain("warning");
-		expect(result).toContain("\x1b[33m");
-		expect(result).toContain("\x1b[0m");
-	});
-
-	it("wraps text in cyan ANSI codes", () => {
-		const result = cyan("info");
-		expect(result).toContain("info");
-		expect(result).toContain("\x1b[36m");
-		expect(result).toContain("\x1b[0m");
+	it("honour NO_COLOR unless it's empty", () => {
+		expect(colorsEnabled({ isTTY: true }, { NO_COLOR: "1" })).toBe(false);
+		expect(colorsEnabled({ isTTY: true }, { NO_COLOR: "" })).toBe(true);
 	});
 });

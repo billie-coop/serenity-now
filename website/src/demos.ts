@@ -88,25 +88,13 @@ export const DEMOS: Demo[] = [
 		id: "check",
 		label: "Check in CI",
 		command: "npx @billie-coop/serenity-now --check",
-		output: `${header}
-═══ Resolving Dependency Graph ═══
-→ 5 projects, 8 workspace dependencies
-
-═══ Checking Files ═══
-→ 2 file(s) need updating
-@example/mobile: apps/mobile/package.json
+		output: `@example/mobile: apps/mobile/package.json
   + dependencies["@example/utils"] = "workspace:*"
 @example/mobile: apps/mobile/tsconfig.json
   + paths["@example/utils"] = ["../../packages/utils/src/index.ts"]
   + paths["@example/utils/*"] = ["../../packages/utils/src/*"]
   + reference "../../packages/utils"
-
-═══ Summary ═══
-  Projects scanned: 5
-  Files to modify: 2
-
-✨ Dry run complete (no files modified).
-✗ Files are out of sync. Run serenity-now to fix them.`,
+✗ 2 file(s) out of sync. Run serenity-now to fix them.`,
 		exitCode: 1,
 	},
 	{

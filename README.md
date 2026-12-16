@@ -37,7 +37,7 @@ It isn't a build tool (use Nx, Turborepo or Moon for task running and caching), 
    npx @billie-coop/serenity-now
    ```
 
-   With no config yet, this writes a commented `serenity-now.config.jsonc` template and exits.
+   With no config yet, this writes a commented `serenity-now.config.jsonc` template and stops there. (`--dry-run` and `--check` write nothing, so without a config they fail instead.)
 
 2. **Describe your workspace.** Every workspace project must match a pattern, and the first match wins:
 
@@ -106,13 +106,15 @@ Delete the last import of a package and they're removed again:
 
 For every project whose sources it could scan, sync:
 
-- adds each imported workspace package to `dependencies`, unless it's already in `devDependencies` or `peerDependencies`
+- adds each imported workspace package to `dependencies`, unless it's already in `devDependencies` or `peerDependencies`. In a [published](#published-libraries) package, a workspace package only its test files import goes in `devDependencies` instead (and moves there from `dependencies`).
 - removes workspace packages from `dependencies` that nothing imports
-- sets `compilerOptions.paths` for imported workspace packages to their source entry points
+- sets `compilerOptions.paths` for imported workspace packages to their source files (see [Entry points and subpaths](#entry-points-and-subpaths))
 - adds `references` to imported workspace packages and removes references to ones no longer imported
 - applies the `packageJsonTemplate` and `tsconfigTemplate` of the project's workspace type
 
-Everything else is left alone: third-party dependencies, `devDependencies` and `peerDependencies`, your own `paths`, references to non-workspace tsconfig files, comments and formatting. A project whose sources couldn't be scanned is never modified.
+It also keeps the root `tsconfig.json`'s `references` listing every workspace project (see [`solutionTsconfig`](#solutiontsconfig)), and then runs your [`formatCommand`](#formatcommand), if you set one, on the files it changed.
+
+Everything else is left alone: third-party dependencies, `devDependencies` and `peerDependencies`, your own `paths`, references to non-workspace tsconfig files, and comments. A project whose sources couldn't be scanned is never modified, and neither are the entries of a package imported only through [`ignoreImports`](#ignoreimports).
 
 ## Commands
 
@@ -121,7 +123,7 @@ With the package installed, the command is `serenity-now`. Without installing, r
 ```bash
 serenity-now                         # sync package.json and tsconfig.json files
 serenity-now --dry-run               # preview changes without writing anything
-serenity-now --check                 # exit 1 if anything is out of sync (CI)
+serenity-now --check                 # print only what's out of sync; exit 1 if anything is (CI)
 serenity-now health                  # circular dependencies, diamonds, unused packages
 serenity-now detect-unused-exports   # exports of shared packages that nothing imports
 serenity-now generate-report         # write serenity-now-summary.md
@@ -137,7 +139,9 @@ serenity-now --help                  # show all commands and options
 | `-v`, `--verbose`       | Show detailed output                                                 |
 | `-h`, `--help`          | Show help                                                            |
 
-Exit codes: `0` on success, `1` for errors (config, tsconfig or workspace problems, or `--check` finding drift), `2` when sync stops because of circular dependencies.
+Exit codes: `0` on success (including writing the starter config), `1` for errors (config, tsconfig or workspace problems, or `--check` finding drift), `2` when sync stops because of circular dependencies.
+
+Output is colored only in a terminal, and never when the `NO_COLOR` environment variable is set.
 
 ### In CI
 
@@ -146,7 +150,20 @@ Exit codes: `0` on success, `1` for errors (config, tsconfig or workspace proble
   run: npx @billie-coop/serenity-now --check
 ```
 
-`--check` fails when any `package.json` or `tsconfig.json` would change, whether a dependency is missing or stale.
+`--check` fails when any `package.json` or `tsconfig.json` would change, whether a dependency is missing or stale, or the root `tsconfig.json` is missing a project. It prints only the files that are out of sync and a one-line result:
+
+```text
+$ npx @billie-coop/serenity-now --check
+@example/mobile: apps/mobile/package.json
+  + dependencies["@example/utils"] = "workspace:*"
+@example/mobile: apps/mobile/tsconfig.json
+  + paths["@example/utils"] = ["../../packages/utils/src/index.ts"]
+  + paths["@example/utils/*"] = ["../../packages/utils/src/*"]
+  + reference "../../packages/utils"
+✗ 2 file(s) out of sync. Run serenity-now to fix them.
+```
+
+Set [`syncCommand`](#synccommand) to have the hint name your repo's own script.
 
 ## Configuration
 
@@ -166,6 +183,12 @@ Every option is validated. Unknown options, wrong types and invalid values are r
         "extends": "../../tsconfig.options.json",
         "compilerOptions": { "outDir": "../../dist/{{projectDir}}" },
       },
+    },
+    // Exact keys first: this one package is built by vp pack and published
+    "packages/core": {
+      "type": "shared-package",
+      "published": true,
+      "build": { "outDir": "dist", "rootDir": "src" },
     },
     "packages/*": {
       "type": "shared-package",
@@ -190,6 +213,18 @@ Every option is validated. Unknown options, wrong types and invalid values are r
 
   // Source files to skip, relative to each project root (glob patterns)
   "excludePatterns": ["**/*.stories.tsx"],
+
+  // Test files, whose imports are dev-only in published packages (glob patterns)
+  "testPatterns": ["**/*.test.*", "test/**"],
+
+  // The root tsconfig whose references list every project (default "tsconfig.json"; false to turn off)
+  "solutionTsconfig": "tsconfig.json",
+
+  // Run on the files sync changed, with their paths appended
+  "formatCommand": "vp fmt",
+
+  // Named in --check's hint (default "serenity-now")
+  "syncCommand": "bun run sync",
 }
 ```
 
@@ -205,6 +240,10 @@ Each entry has:
 - `requiresTsconfig` (default `true`): whether the project must have a root `tsconfig.json`. Without one, the project is still scanned through any nested `tsconfig.json` files (e.g. `convex/tsconfig.json`) and its `package.json` is synced. With no tsconfig files at all it can't be scanned, so sync never modifies it.
 - `packageJsonTemplate`: fields merged into the project's `package.json` on every sync.
 - `tsconfigTemplate`: fields merged into the project's `tsconfig.json` on every sync.
+- `published` (default `false`): the package is published to npm, so its `exports` are its public API. Its test-only imports go in `devDependencies`, other projects get `paths` for exactly the subpaths its `exports` offer, and `detect-unused-exports` and `health` don't report its exports or the package as unused. See [Published libraries](#published-libraries).
+- `build`: `{ "outDir": "dist", "rootDir": "src" }` says the package's build output in `outDir` is built from `rootDir` (both relative to the package), for a bundler like vp pack (tsdown) whose output isn't a tsconfig `outDir`. Entry points and subpath exports inside `outDir` then map back to their sources. See [Entry points and subpaths](#entry-points-and-subpaths).
+
+Set `published` or `build` for a single package with an exact key, like `"packages/core"`, before the catch-all.
 
 Templates merge objects recursively and replace any other value, including arrays. `{{projectDir}}` in a string becomes the project's directory name.
 
@@ -228,11 +267,37 @@ Package names to leave out of the workspace: they aren't scanned, synced or requ
 
 Glob patterns of import specifiers to ignore, e.g. `"@myorg/generated-*"`. Imports of non-workspace packages are always ignored, so you don't need to list npm packages.
 
+An ignored import is never added anywhere, but it still counts as a use: if a project imports a workspace package only through ignored specifiers, sync leaves that package's dependency, `paths` and reference in the project exactly as they are. To take a package out of sync entirely, use `ignoreProjects`.
+
 ### `excludePatterns`
 
 Glob patterns of source files and nested `tsconfig.json` files to skip, relative to each project's root (e.g. `"**/*.stories.tsx"`, `"fixtures/**"`). Without this option, serenity-now scans exactly the files each project's tsconfig includes. There are no hidden default exclusions; `node_modules` is the only thing always skipped.
 
 Excluding files can make sync remove dependencies that only those files import.
+
+### `testPatterns`
+
+Glob patterns of test files, relative to each project's root. In a `published` package, a workspace package imported only from these files is a dev dependency: sync puts it in `devDependencies` (moving it out of `dependencies`), so npm users don't install it. In any package, it doesn't count toward diamonds, since a package's tests don't reach the projects that use it. The default:
+
+```jsonc
+["**/*.test.*", "**/*.spec.*", "**/*.bench.*", "**/__tests__/**", "test/**", "tests/**"]
+```
+
+Setting it replaces the default.
+
+### `solutionTsconfig`
+
+The root tsconfig whose `references` list every workspace project, so `tsc --build` at the root checks them all (see [Recommended tsconfig setup](#recommended-tsconfig-setup)). The default is `"tsconfig.json"`, synced if it exists. Sync adds every workspace project with a `tsconfig.json` that's missing, at the end of the list, and removes references to workspace projects without one; references to anything else (say, `tools/scripts`) stay, in their order. A project missing from the list fails `--check`.
+
+Set another path (relative to the root) to sync that file instead, which must then exist, or `false` to leave the root tsconfig alone.
+
+### `formatCommand`
+
+A command to run on the files sync changed, from the repo root, with their paths appended as arguments, e.g. `"vp fmt"`, `"prettier --write"` or `"biome format --write"`. Sync edits JSON in place, but writes new entries in its own style; this puts the files back in yours. It doesn't run for `--dry-run` or `--check`, or when nothing changed. If it fails, so does sync, with its output.
+
+### `syncCommand`
+
+The command `--check`'s hint tells people to run, e.g. `"bun run sync"`. The default is `"serenity-now"`.
 
 ### Removed options
 
@@ -268,11 +333,18 @@ type Api = typeof import("@myorg/api");
 
 `require()` calls count too.
 
-### Entry points
+### Entry points and subpaths
 
 `paths` point at the imported package's **source** entry point, so editors and `tsc` resolve workspace packages without building them first. The entry point is whatever the package's `package.json` declares: `exports["."]`, then `types`, then `main`/`module`. There's no `src/index.ts` fallback, so a package that other projects import must declare one.
 
-If the entry point is build output inside the package's tsconfig `outDir`, it's mapped back to the matching file under `rootDir`.
+If the entry point is build output, it's mapped back to its source: inside the workspace type's [`build`](#workspacetypes-required) `outDir`, to the matching file under its `rootDir`; inside the package's tsconfig `outDir`, to the matching file under the tsconfig's `rootDir`. `dist/index.d.ts` maps to `src/index.ts`, `dist/view.js` to `src/view.tsx`, and so on.
+
+Subpaths come from `exports` too, mapped the same way:
+
+- A `published` package gets a path for each subpath its `exports` offer (`"./utils/*"` becomes `"@myorg/lib/utils/*"`), pointing at the sources behind it, and nothing else. A deep import npm users couldn't make doesn't type-check in the repo either. Paths under its name that its `exports` don't offer are removed.
+- Any other package gets `"@myorg/utils/*"` for its entry point's directory, as monorepo bundlers like Metro and Next resolve deep imports through tsconfig `paths`. It also gets a path for each exact subpath export that wildcard wouldn't find, like `"./books.json": "./data/books.json"`.
+
+A subpath whose file can't be found gets no path, with a warning.
 
 ### Health checks
 
@@ -290,20 +362,22 @@ If the entry point is build output inside the package's tsconfig `outDir`, it's 
 
   Diamonds are fine for genuinely shared things like logging, config or common types; list those in `universalUtilities`. Otherwise they can point at a missing abstraction, like `app-web` going around `data-access` to reach `database-utils` directly. If `universalUtilities` keeps growing, it's worth a look at the architecture.
 
-- Shared packages that no project imports.
+- Shared packages that no project imports (except `published` ones, which are used outside the repo).
 
-`detect-unused-exports` goes a level deeper and lists the exports of each shared package that nothing imports. `generate-report` writes all of it to `serenity-now-summary.md`.
+A dependency only a project's test files import (see [`testPatterns`](#testpatterns)) doesn't count toward a diamond.
+
+`detect-unused-exports` goes a level deeper and lists the exports of each shared package that nothing imports. A `published` package's exports are its public API, so they're never listed. `generate-report` writes all of it to `serenity-now-summary.md`.
 
 ## Recommended tsconfig setup
 
 Project references work best with the compiler options in one shared file and a solution-style root `tsconfig.json` that only lists projects.
 
-Root `tsconfig.json` (you maintain this list; serenity-now manages references _between_ projects):
+Root `tsconfig.json`, which lists every project. serenity-now keeps this list in sync (see [`solutionTsconfig`](#solutiontsconfig)), alongside the references _between_ projects:
 
 ```jsonc
 {
   "files": [],
-  "references": [{ "path": "./apps/web" }, { "path": "./packages/utils" }],
+  "references": [{ "path": "apps/web" }, { "path": "packages/utils" }],
 }
 ```
 
@@ -334,6 +408,33 @@ Each project's `tsconfig.json`:
 ```
 
 Then `tsc --build` at the root type-checks the whole monorepo in dependency order and only rebuilds what changed. To keep the per-project boilerplate consistent, put it in `tsconfigTemplate`.
+
+## Published libraries
+
+serenity-now started as a tool for a private monorepo whose packages point at their source and are never published. In a repo of libraries built with a bundler and published to npm, mark each published package and say where its build comes from:
+
+```jsonc
+{
+  "workspaceTypes": {
+    "packages/core": {
+      "type": "shared-package",
+      "published": true,
+      "build": { "outDir": "dist", "rootDir": "src" },
+    },
+    "packages/*": { "type": "shared-package" },
+    "apps/*": { "type": "app" },
+  },
+  "formatCommand": "vp fmt",
+  "syncCommand": "bun run sync",
+}
+```
+
+With the package's `exports` pointing at `dist/` (as vp pack writes them), this is what changes:
+
+- **`build`**: the entry point `dist/index.d.ts` maps to `src/index.ts`, so `paths` point at source and `tsc --build` works on a clean checkout, before anything is built.
+- **`published`**: imports from test files (`testPatterns`) go in `devDependencies`, not `dependencies`. Other projects get `paths` only for the subpaths `exports` offers, so `@myorg/core/internal` doesn't type-check in the repo when it wouldn't resolve from npm. `detect-unused-exports` doesn't flag the public API.
+
+`published` and `build` are separate: a published package whose `exports` point at source needs no `build`.
 
 ## Requirements
 

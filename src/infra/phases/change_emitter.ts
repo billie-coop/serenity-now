@@ -1,15 +1,17 @@
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { Effect } from "effect";
 import {
+	type CommandError,
 	type ConfigurationError,
 	configurationError,
 	type FileError,
 } from "../../core/errors.js";
 import { isJsonObject } from "../../core/json.js";
-import { FileSystem, Logger } from "../../core/services.js";
+import { CommandRunner, FileSystem, Logger } from "../../core/services.js";
 import {
 	type FilePlan,
 	planPackageJson,
+	planSolutionTsconfig,
 	planTsconfig,
 } from "../../core/sync_plan.js";
 import type {
@@ -23,9 +25,14 @@ import type {
 } from "../../core/types.js";
 import { applyJsonEdits, parseJsonc } from "../json/jsonc.js";
 
+/** How the solution tsconfig's change is labelled where a project's id would be. */
+export const SOLUTION_LABEL = "solution";
+
 /**
- * Brings each scanned project's package.json and tsconfig.json in line with
- * the graph, or (dryRun) only reports what would change.
+ * Brings each scanned project's package.json and tsconfig.json, and the
+ * solution tsconfig's references, in line with the graph, or (dryRun) only
+ * reports what would change. After writing, runs the configured
+ * formatCommand on the changed files.
  */
 export const emitChanges = Effect.fnUntraced(function* (
 	graph: ResolvedGraph,
@@ -34,10 +41,11 @@ export const emitChanges = Effect.fnUntraced(function* (
 	options: RepoManagerOptions,
 ): Effect.fn.Return<
 	EmitResult,
-	ConfigurationError | FileError,
-	FileSystem | Logger
+	ConfigurationError | FileError | CommandError,
+	FileSystem | Logger | CommandRunner
 > {
 	const logger = yield* Logger;
+	const fs = yield* FileSystem;
 	const result: EmitResult = { fileChanges: [], skippedProjects: [] };
 
 	for (const [projectId, resolved] of Object.entries(graph.projects)) {
@@ -66,6 +74,36 @@ export const emitChanges = Effect.fnUntraced(function* (
 			);
 			if (tsChange) result.fileChanges.push({ projectId, ...tsChange });
 		}
+	}
+
+	const solution = config.solutionTsconfig;
+	if (solution) {
+		const solutionPath = join(options.rootDir, solution.path);
+		if (yield* fs.fileExists(solutionPath)) {
+			const change = yield* syncFile(
+				solutionPath,
+				(doc) => planSolutionTsconfig(doc, solutionPath, inventory),
+				options.dryRun ?? false,
+			);
+			if (change) {
+				result.fileChanges.push({ projectId: SOLUTION_LABEL, ...change });
+			}
+		} else if (solution.required) {
+			return yield* configurationError(
+				`solutionTsconfig is "${solution.path}", which does not exist in ${options.rootDir}`,
+			);
+		}
+	}
+
+	if (!options.dryRun && config.formatCommand && result.fileChanges.length) {
+		const runner = yield* CommandRunner;
+		yield* runner.run(
+			config.formatCommand,
+			result.fileChanges.map((c) =>
+				relative(options.rootDir, c.filePath).replaceAll("\\", "/"),
+			),
+			options.rootDir,
+		);
 	}
 
 	const count = result.fileChanges.length;

@@ -6,7 +6,11 @@ import {
 	makeResolvedProject,
 	ROOT,
 } from "../test_support/builders.js";
-import { planPackageJson, planTsconfig } from "./sync_plan.js";
+import {
+	planPackageJson,
+	planSolutionTsconfig,
+	planTsconfig,
+} from "./sync_plan.js";
 import type { ProjectInfo, ResolvedProject } from "./types.js";
 
 const app = makeProject("app", {
@@ -213,6 +217,74 @@ describe("planPackageJson", () => {
 	});
 });
 
+describe("planPackageJson: published packages and test-only imports", () => {
+	const lib = makeProject("@x/lib", { workspaceConfig: { published: true } });
+	const testData = makeProject("@x/test-data");
+	const inv = makeInventory([lib, testData, ui]);
+
+	/** `lib` importing `testData` from test files only, and `ui` from its source. */
+	function libImporting(published = true): ResolvedProject {
+		const project = makeProject("@x/lib", { workspaceConfig: { published } });
+		const result = makeResolvedProject(project, [testData, ui]);
+		const dep = result.dependencies["@x/test-data"];
+		if (dep) dep.devOnly = true;
+		return result;
+	}
+
+	test("a published package's test-only imports go in devDependencies", () => {
+		const plan = planPackageJson(libImporting(), {}, inv, config);
+		expect(plan.changes).toEqual([
+			{
+				action: "add",
+				description: 'devDependencies["@x/test-data"] = "workspace:*"',
+			},
+			{ action: "add", description: 'dependencies["@x/ui"] = "workspace:*"' },
+		]);
+	});
+
+	test("they move out of dependencies", () => {
+		const plan = planPackageJson(
+			libImporting(),
+			{
+				dependencies: { "@x/test-data": "workspace:*", "@x/ui": "workspace:*" },
+			},
+			inv,
+			config,
+		);
+		expect(plan.edits).toEqual([
+			{ path: ["dependencies", "@x/test-data"], value: undefined },
+			{
+				path: ["devDependencies", "@x/test-data"],
+				value: "workspace:*",
+				sortedInsert: true,
+			},
+		]);
+		expect(plan.changes[0]?.description).toBe(
+			'dependencies["@x/test-data"] (only test files import it)',
+		);
+	});
+
+	test("a package that isn't published keeps them in dependencies", () => {
+		const plan = planPackageJson(libImporting(false), {}, inv, config);
+		expect(plan.edits.map((e) => e.path)).toEqual([
+			["dependencies", "@x/test-data"],
+			["dependencies", "@x/ui"],
+		]);
+	});
+});
+
+describe("planPackageJson: ignored imports", () => {
+	test("leaves the dependency of a package imported only through ignored specifiers", () => {
+		const plan = planPackageJson(
+			makeResolvedProject(app, [], { ignored: ["@x/old"] }),
+			{ dependencies: { "@x/old": "workspace:*" } },
+			inventory,
+			config,
+		);
+		expect(plan).toEqual({ edits: [], changes: [] });
+	});
+});
+
 describe("planTsconfig", () => {
 	test("adds paths and references for workspace dependencies", () => {
 		const plan = planTsconfig(resolved([ui]), {}, APP_TSCONFIG, inventory);
@@ -397,6 +469,216 @@ describe("planTsconfig", () => {
 			},
 			APP_TSCONFIG,
 			inventory,
+		);
+		expect(plan).toEqual({ edits: [], changes: [] });
+	});
+});
+
+describe("planTsconfig: subpaths", () => {
+	const sub = (subpath: string, ...targets: string[]) => ({
+		subpath,
+		targets,
+	});
+
+	function importing(dep: ProjectInfo, subpaths: ReturnType<typeof sub>[]) {
+		const result = makeResolvedProject(app, [dep]);
+		const resolvedDep = result.dependencies[dep.id];
+		if (resolvedDep) resolvedDep.subpaths = subpaths;
+		return result;
+	}
+
+	test("a published package gets exactly the subpaths its exports offer", () => {
+		const lib = makeProject("@x/lib", { workspaceConfig: { published: true } });
+		const plan = planTsconfig(
+			importing(lib, [sub("utils/*", "src/utils/*.ts", "src/utils/*.tsx")]),
+			{
+				compilerOptions: {
+					paths: { "@x/lib/*": ["../../packages/lib/src/*"] },
+				},
+			},
+			APP_TSCONFIG,
+			makeInventory([app, lib]),
+		);
+		expect(plan.changes).toEqual([
+			{
+				action: "remove",
+				description: `paths["@x/lib/*"] (not in @x/lib's exports)`,
+			},
+			{
+				action: "add",
+				description: 'paths["@x/lib"] = ["../../packages/lib/src/index.ts"]',
+			},
+			{
+				action: "add",
+				description:
+					'paths["@x/lib/utils/*"] = ["../../packages/lib/src/utils/*.ts","../../packages/lib/src/utils/*.tsx"]',
+			},
+			{ action: "add", description: 'reference "../../packages/lib"' },
+		]);
+	});
+
+	test('a published package whose exports offer only "." gets no wildcard', () => {
+		const lib = makeProject("@x/lib", { workspaceConfig: { published: true } });
+		const plan = planTsconfig(
+			importing(lib, []),
+			{},
+			APP_TSCONFIG,
+			makeInventory([app, lib]),
+		);
+		expect(plan.edits.map((e) => e.path)).toEqual([
+			["compilerOptions", "paths", "@x/lib"],
+			["references"],
+		]);
+	});
+
+	test("any other package keeps its wildcard, plus the exact subpaths it wouldn't find", () => {
+		const data = makeProject("@x/data");
+		const plan = planTsconfig(
+			importing(data, [
+				sub("books.json", "data/books.json"),
+				sub("testAccounts", "src/auth/testAccounts.ts"),
+				// `@x/data/*` already finds these.
+				sub("routes", "src/routes.ts"),
+				sub("web", "src/web/index.tsx"),
+				sub("styles.css", "src/styles.css"),
+				sub("src/*", "src/*"),
+			]),
+			{
+				compilerOptions: {
+					paths: { "@x/data/custom": ["../../packages/data/custom.ts"] },
+				},
+			},
+			APP_TSCONFIG,
+			makeInventory([app, data]),
+		);
+		expect(plan.edits.map((e) => e.path[2])).toEqual([
+			"@x/data",
+			"@x/data/*",
+			"@x/data/books.json",
+			"@x/data/testAccounts",
+			undefined, // references
+		]);
+		expect(plan.edits.slice(0, 3)).toEqual([
+			{
+				path: ["compilerOptions", "paths", "@x/data"],
+				value: ["../../packages/data/src/index.ts"],
+				sortedInsert: true,
+			},
+			{
+				path: ["compilerOptions", "paths", "@x/data/*"],
+				value: ["../../packages/data/src/*"],
+				sortedInsert: true,
+			},
+			{
+				path: ["compilerOptions", "paths", "@x/data/books.json"],
+				value: ["../../packages/data/data/books.json"],
+				sortedInsert: true,
+			},
+		]);
+		// Its own paths under the package name are kept.
+		expect(plan.edits.map((e) => e.path)).not.toContainEqual([
+			"compilerOptions",
+			"paths",
+			"@x/data/custom",
+		]);
+	});
+
+	test("removes every path of a package that isn't imported", () => {
+		const plan = planTsconfig(
+			resolved([]),
+			{
+				compilerOptions: {
+					paths: {
+						"@x/old": ["../../packages/old/src/index.ts"],
+						"@x/old/books.json": ["../../packages/old/data/books.json"],
+					},
+				},
+			},
+			APP_TSCONFIG,
+			inventory,
+		);
+		expect(plan.edits.map((e) => e.path)).toEqual([
+			["compilerOptions", "paths", "@x/old"],
+			["compilerOptions", "paths", "@x/old/books.json"],
+		]);
+	});
+});
+
+describe("planTsconfig: ignored imports", () => {
+	test("leaves the paths and reference of a package imported only through ignored specifiers", () => {
+		const plan = planTsconfig(
+			makeResolvedProject(app, [ui], { ignored: ["@x/old"] }),
+			{
+				compilerOptions: {
+					paths: {
+						"@x/old": ["../../packages/old/src/index.ts"],
+						"@x/old/*": ["../../packages/old/src/*"],
+						"@x/ui": ["../../packages/ui/src/index.ts"],
+						"@x/ui/*": ["../../packages/ui/src/*"],
+					},
+				},
+				references: [
+					{ path: "../../packages/old" },
+					{ path: "../../packages/ui" },
+				],
+			},
+			APP_TSCONFIG,
+			inventory,
+		);
+		expect(plan).toEqual({ edits: [], changes: [] });
+	});
+});
+
+describe("planSolutionTsconfig", () => {
+	const ROOT_TSCONFIG = `${ROOT}/tsconfig.json`;
+	const jsOnly = makeProject("@x/js", { tsconfigPath: undefined });
+	const inv = makeInventory([app, ui, utils, jsOnly]);
+
+	test("adds every workspace project with a tsconfig.json, keeping the order and other references", () => {
+		const plan = planSolutionTsconfig(
+			{
+				files: [],
+				references: [
+					{ path: "./packages/utils" },
+					{ path: "tools/scripts" },
+					{ path: "packages/js" },
+				],
+			},
+			ROOT_TSCONFIG,
+			inv,
+		);
+		expect(plan.edits).toEqual([
+			{
+				path: ["references"],
+				value: [
+					{ path: "./packages/utils" },
+					{ path: "tools/scripts" },
+					{ path: "apps/app" },
+					{ path: "packages/ui" },
+				],
+			},
+		]);
+		expect(plan.changes).toEqual([
+			{
+				action: "remove",
+				description: 'reference "packages/js" (@x/js has no tsconfig.json)',
+			},
+			{ action: "add", description: 'reference "apps/app"' },
+			{ action: "add", description: 'reference "packages/ui"' },
+		]);
+	});
+
+	test("no edits when every project is listed", () => {
+		const plan = planSolutionTsconfig(
+			{
+				references: [
+					{ path: "packages/ui/tsconfig.json" },
+					{ path: "apps/app" },
+					{ path: "packages/utils" },
+				],
+			},
+			ROOT_TSCONFIG,
+			inv,
 		);
 		expect(plan).toEqual({ edits: [], changes: [] });
 	});

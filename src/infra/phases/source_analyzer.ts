@@ -16,7 +16,10 @@ import type {
 	WorkspaceImport,
 } from "../../core/types.js";
 import { createMatcher } from "../glob/patterns.js";
-import { resolveSourceEntryPoint } from "../typescript/entry_point.js";
+import {
+	resolveSourceEntryPoint,
+	resolveSubpathExports,
+} from "../typescript/entry_point.js";
 import { collectExports } from "../typescript/exports.js";
 import { collectModuleImports } from "../typescript/imports.js";
 import {
@@ -44,25 +47,31 @@ export const analyzeSources = Effect.fnUntraced(function* (
 		inventory,
 		config.excludePatterns,
 	);
-	const isIgnoredImport = createMatcher(config.ignoreImports);
+	const matchers: ImportMatchers = {
+		isIgnoredImport: createMatcher(config.ignoreImports),
+		isTestFile: createMatcher(config.testPatterns),
+	};
 	const analysis: SourceAnalysis = {
 		projects: {},
 		entryPoints: {},
+		subpaths: {},
 		composite: {},
 	};
+	const subpathProblems = new Map<string, string[]>();
 
 	for (const project of Object.values(inventory.projects)) {
 		const projectSources = sources.get(project.id);
+		const units = projectSources?.units ?? [];
 		analysis.projects[project.id] = scanProject(
 			project,
 			projectSources,
 			inventory,
-			isIgnoredImport,
+			matchers,
 		);
-		analysis.entryPoints[project.id] = resolveSourceEntryPoint(
-			project,
-			projectSources?.units ?? [],
-		);
+		analysis.entryPoints[project.id] = resolveSourceEntryPoint(project, units);
+		const { subpaths, problems } = resolveSubpathExports(project, units);
+		analysis.subpaths[project.id] = subpaths;
+		subpathProblems.set(project.id, problems);
 		analysis.composite[project.id] =
 			projectSources?.units.find((u) => u.configPath === project.tsconfigPath)
 				?.project.compilerOptions.composite === true;
@@ -70,6 +79,21 @@ export const analyzeSources = Effect.fnUntraced(function* (
 
 	if (options.includeExports) {
 		analysis.exports = scanExports(inventory, analysis, sources);
+	}
+
+	// Subpaths only matter for packages something imports.
+	const imported = new Set(
+		Object.values(analysis.projects).flatMap((scan) =>
+			scan.status === "scanned"
+				? scan.imports.map((imp) => imp.dependencyId)
+				: [],
+		),
+	);
+	for (const [id, problems] of subpathProblems) {
+		if (!imported.has(id)) continue;
+		for (const problem of problems) {
+			yield* logger.warn(`${id}: ${problem}; no path is written for it`);
+		}
 	}
 
 	for (const [id, scan] of Object.entries(analysis.projects)) {
@@ -90,11 +114,17 @@ export const analyzeSources = Effect.fnUntraced(function* (
 	return analysis;
 }, Effect.scoped);
 
+interface ImportMatchers {
+	isIgnoredImport: (specifier: string) => boolean;
+	/** Matches paths relative to the project root. */
+	isTestFile: (relativePath: string) => boolean;
+}
+
 function scanProject(
 	project: ProjectInfo,
 	sources: ProjectSources | undefined,
 	inventory: ProjectInventory,
-	isIgnoredImport: (specifier: string) => boolean,
+	{ isIgnoredImport, isTestFile }: ImportMatchers,
 ): ProjectScan {
 	if (!sources) {
 		return { status: "skipped", reason: "it has no tsconfig.json files" };
@@ -107,25 +137,36 @@ function scanProject(
 	}
 
 	const imports: WorkspaceImport[] = [];
+	const ignored = new Set<string>();
 	for (const [file, unit] of sources.files) {
 		const sourceFile = unit.project.program.getSourceFile(file);
 		if (!sourceFile) continue;
+		const relativeFile = relative(project.root, file).replaceAll("\\", "/");
 		for (const imp of collectModuleImports(sourceFile)) {
-			if (!isBareSpecifier(imp.specifier) || isIgnoredImport(imp.specifier)) {
-				continue;
-			}
+			if (!isBareSpecifier(imp.specifier)) continue;
 			const dependencyId = packageNameFromSpecifier(imp.specifier);
 			if (!inventory.projects[dependencyId]) continue;
+			if (isIgnoredImport(imp.specifier)) {
+				ignored.add(dependencyId);
+				continue;
+			}
 			imports.push({
 				dependencyId,
 				specifier: imp.specifier,
-				sourceFile: relative(project.root, file).replaceAll("\\", "/"),
+				sourceFile: relativeFile,
 				isTypeOnly: imp.isTypeOnly,
 				bindings: imp.bindings,
+				inTestFile: isTestFile(relativeFile),
 			});
 		}
 	}
-	return { status: "scanned", fileCount: sources.files.size, imports };
+	for (const imp of imports) ignored.delete(imp.dependencyId);
+	return {
+		status: "scanned",
+		fileCount: sources.files.size,
+		imports,
+		ignoredDependencies: [...ignored].sort(),
+	};
 }
 
 function scanExports(

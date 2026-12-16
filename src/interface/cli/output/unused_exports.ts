@@ -29,6 +29,13 @@ export function formatUnusedExports(
 
 	for (const usage of usages) {
 		lines.push(`📦 ${usage.projectId}`);
+		if (usage.published) {
+			lines.push(
+				`   Published: its ${usage.totalExports} exports are its public API, so none are reported as unused`,
+				"",
+			);
+			continue;
+		}
 		if (usage.importedBy.length === 0) {
 			notImported++;
 			lines.push(

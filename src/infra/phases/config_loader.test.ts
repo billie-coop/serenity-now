@@ -1,12 +1,16 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { ConfigurationError } from "../../core/errors.js";
+import { ConfigCreated, ConfigurationError } from "../../core/errors.js";
 import type { JsonValue } from "../../core/types.js";
 import { createCapturingLogger } from "../../test_support/logger.js";
 import { createMemoryFs } from "../../test_support/memory_fs.js";
 import { runWith } from "../../test_support/run.js";
 import { parseJsonc } from "../json/jsonc.js";
-import { loadConfig, validateConfig } from "./config_loader.js";
+import {
+	DEFAULT_TEST_PATTERNS,
+	loadConfig,
+	validateConfig,
+} from "./config_loader.js";
 import { CONFIG_TEMPLATE, DEFAULT_CONFIG_FILENAME } from "./config_template.js";
 
 const MINIMAL = { workspaceTypes: { "apps/*": { type: "app" } } };
@@ -20,13 +24,18 @@ describe("validateConfig", () => {
 		const { config, problems } = validateConfig(MINIMAL);
 		expect(problems).toEqual([]);
 		expect(config).toEqual({
-			workspaceTypes: { "apps/*": { type: "app", requiresTsconfig: true } },
+			workspaceTypes: {
+				"apps/*": { type: "app", requiresTsconfig: true, published: false },
+			},
 			workspaceDependencyVersion: "workspace:*",
 			defaultDependencies: [],
 			universalUtilities: [],
 			ignoreProjects: [],
 			ignoreImports: [],
 			excludePatterns: [],
+			testPatterns: DEFAULT_TEST_PATTERNS,
+			solutionTsconfig: { path: "tsconfig.json", required: false },
+			syncCommand: "serenity-now",
 		});
 	});
 
@@ -41,6 +50,8 @@ describe("validateConfig", () => {
 					packageJsonTemplate: { private: true },
 					tsconfigTemplate: { extends: "../../tsconfig.base.json" },
 					requiresTsconfig: false,
+					published: true,
+					build: { outDir: "dist", rootDir: "src" },
 				},
 			},
 			workspaceDependencyVersion: "*",
@@ -49,6 +60,10 @@ describe("validateConfig", () => {
 			ignoreProjects: ["@acme/legacy"],
 			ignoreImports: ["node:*"],
 			excludePatterns: ["**/*.test.ts"],
+			testPatterns: ["spec/**"],
+			solutionTsconfig: "tsconfig.solution.json",
+			formatCommand: "vp fmt",
+			syncCommand: "bun run sync",
 		});
 		expect(problems).toEqual([]);
 		expect(config?.workspaceTypes["packages/*"]).toEqual({
@@ -58,6 +73,8 @@ describe("validateConfig", () => {
 			packageJsonTemplate: { private: true },
 			tsconfigTemplate: { extends: "../../tsconfig.base.json" },
 			requiresTsconfig: false,
+			published: true,
+			build: { outDir: "dist", rootDir: "src" },
 		});
 		expect(config?.workspaceDependencyVersion).toBe("*");
 		expect(config?.defaultDependencies).toEqual(["@acme/logger"]);
@@ -65,6 +82,43 @@ describe("validateConfig", () => {
 		expect(config?.ignoreProjects).toEqual(["@acme/legacy"]);
 		expect(config?.ignoreImports).toEqual(["node:*"]);
 		expect(config?.excludePatterns).toEqual(["**/*.test.ts"]);
+		expect(config?.testPatterns).toEqual(["spec/**"]);
+		expect(config?.solutionTsconfig).toEqual({
+			path: "tsconfig.solution.json",
+			required: true,
+		});
+		expect(config?.formatCommand).toBe("vp fmt");
+		expect(config?.syncCommand).toBe("bun run sync");
+	});
+
+	it("turns off the solution tsconfig with false", () => {
+		const { config } = validateConfig({ ...MINIMAL, solutionTsconfig: false });
+		expect(config?.solutionTsconfig).toBeUndefined();
+	});
+
+	it("rejects wrongly typed new options", () => {
+		expect(
+			problemsOf({
+				workspaceTypes: {
+					"apps/*": {
+						type: "app",
+						published: "yes",
+						build: { outDir: "dist" },
+					},
+				},
+				testPatterns: "x",
+				solutionTsconfig: true,
+				formatCommand: 1,
+				syncCommand: [],
+			}),
+		).toEqual([
+			'"workspaceTypes["apps/*"].published" must be a boolean',
+			'"workspaceTypes["apps/*"].build.rootDir" is required',
+			'"testPatterns" must be an array of strings',
+			'"solutionTsconfig" must be a path or false',
+			'"formatCommand" must be a string',
+			'"syncCommand" must be a string',
+		]);
 	});
 
 	it("requires an object", () => {
@@ -160,6 +214,7 @@ describe("validateConfig", () => {
 		expect(config?.workspaceTypes["apps/*"]).toEqual({
 			type: "app",
 			requiresTsconfig: true,
+			published: false,
 		});
 	});
 
@@ -274,11 +329,19 @@ describe("loadConfig", () => {
 		const error = await runWith(loadConfig({ rootDir: root }), { fs }).catch(
 			(e: unknown) => e,
 		);
-		expect(error).toBeInstanceOf(ConfigurationError);
-		expect((error as Error).message).toContain(
-			`Created a config template at ${defaultPath}`,
-		);
+		expect(error).toBeInstanceOf(ConfigCreated);
+		expect((error as ConfigCreated).path).toBe(defaultPath);
 		expect(fs.files[defaultPath]).toBe(CONFIG_TEMPLATE);
+	});
+
+	it("writes no template in a dry run, and fails", async () => {
+		const fs = createMemoryFs();
+		await expect(
+			runWith(loadConfig({ rootDir: root, dryRun: true }), { fs }),
+		).rejects.toThrow(
+			`No ${DEFAULT_CONFIG_FILENAME} in ${root}. Run serenity-now without --dry-run or --check to create one.`,
+		);
+		expect(fs.files[defaultPath]).toBeUndefined();
 	});
 
 	it("reports the location of a syntax error", async () => {
