@@ -112,7 +112,7 @@ function currentSection(): string | undefined {
  */
 export function Reference() {
 	const articleRef = useRef<HTMLElement>(null);
-	const [activeId, setActiveId] = useState("");
+	const [activeId, setActiveId] = useState(referenceToc[0]?.id);
 
 	// Deep links: jump on mount, follow hash changes afterwards
 	useEffect(() => {
@@ -176,9 +176,9 @@ export function Reference() {
 						))}
 				</nav>
 			</details>
-			<div className="mx-auto flex gap-10">
+			<div className="mx-auto flex gap-8">
 				<nav
-					className="hidden w-56 shrink-0 lg:block"
+					className="hidden w-64 shrink-0 lg:block"
 					aria-label="Table of contents"
 				>
 					<div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pb-8">
@@ -207,7 +207,7 @@ export function Reference() {
 				</nav>
 				<article
 					ref={articleRef}
-					className="reference-prose prose prose-slate dark:prose-invert min-w-0 max-w-[52rem] flex-1 pb-16 prose-headings:scroll-mt-24 prose-a:text-(--site-accent) prose-pre:border prose-pre:border-slate-700/60 prose-pre:bg-slate-950 prose-pre:text-slate-100 prose-pre:shadow-sm prose-code:before:content-none prose-code:after:content-none"
+					className="reference-prose prose prose-slate dark:prose-invert min-w-0 max-w-[52rem] flex-1 pb-16 prose-headings:scroll-mt-24 prose-a:text-(--site-accent) prose-pre:border prose-pre:border-(--site-border) prose-pre:shadow-sm prose-code:before:content-none prose-code:after:content-none"
 					// biome-ignore lint/security/noDangerouslySetInnerHtml: rendering our own README from this repo, not user input
 					dangerouslySetInnerHTML={{ __html: referenceHtml }}
 				/>
