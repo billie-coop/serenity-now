@@ -1,66 +1,66 @@
 {
-  "release": {
-    "command": ["npx", "--no-install", "charlotte-github", "release"],
-    "dryRun": "command"
-  },
-  "products": {
-    "serenity-now": {
-      "name": "serenity-now",
-      "description": "Keeps TypeScript monorepo workspace dependencies, tsconfig paths and project references in sync with your imports",
-      "tagPrefix": "v",
-      "paths": [
-        "src/**",
-        "package.json",
-        "README.md",
-        "LICENSE",
-        "tsconfig.json",
-        "vite.config.ts"
-      ],
-      "versionFiles": [{ "file": "package.json", "format": "json" }],
-      "changelog": "CHANGELOG.md",
-      "deploy": {
-        "npm": {
-          "production": {
-            "adapter": "command",
-            "command": [
-              "npx",
-              "--no-install",
-              "charlotte-npm",
-              "publish",
-              "--package",
-              ".",
-              "--build",
-              "bun run build",
-              "--pack",
-              "bun",
-              "--imports",
-              "esm",
-              "--smoke",
-              "npx --no-install serenity-now --help",
-              "--provenance"
-            ],
-            "dryRun": "command",
-            "from": "ci",
-            "rollback": "refuse"
-          }
-        },
-        "docs": {
-          "production": {
-            "adapter": "command",
-            "command": [
-              "npx",
-              "--no-install",
-              "charlotte-github",
-              "run-workflow",
-              "docs.yml",
-              "--input",
-              "ref={tag}"
-            ],
-            "dryRun": "command",
-            "from": "anywhere"
-          }
-        }
-      }
-    }
-  }
+	"release": {
+		"command": ["npx", "--no-install", "charlotte-github", "release"],
+		"dryRun": "command"
+	},
+	"products": {
+		"serenity-now": {
+			"name": "serenity-now",
+			"description": "Keeps TypeScript monorepo workspace dependencies, tsconfig paths and project references in sync with your imports",
+			"tagPrefix": "v",
+			"paths": [
+				"src/**",
+				"package.json",
+				"README.md",
+				"LICENSE",
+				"tsconfig.json",
+				"vite.config.ts"
+			],
+			"versionFiles": [{ "file": "package.json", "format": "json" }],
+			"changelog": "CHANGELOG.md",
+			"deploy": {
+				"npm": {
+					"production": {
+						"adapter": "command",
+						"command": [
+							"npx",
+							"--no-install",
+							"charlotte-npm",
+							"publish",
+							"--package",
+							".",
+							"--build",
+							"bun run build",
+							"--pack",
+							"bun",
+							"--imports",
+							"esm",
+							"--smoke",
+							"npx --no-install serenity-now --help",
+							"--provenance"
+						],
+						"dryRun": "command",
+						"from": "ci",
+						"rollback": "refuse"
+					}
+				},
+				"docs": {
+					"production": {
+						"adapter": "command",
+						"command": [
+							"npx",
+							"--no-install",
+							"charlotte-github",
+							"run-workflow",
+							"docs.yml",
+							"--input",
+							"ref={tag}"
+						],
+						"dryRun": "command",
+						"from": "anywhere"
+					}
+				}
+			}
+		}
+	}
 }

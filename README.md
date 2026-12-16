@@ -258,12 +258,12 @@ Nested tsconfig files only add sources to scan. serenity-now never writes to the
 It then reads every file those configs include, wherever it lives (`src/`, `app/`, `pages/`), and records imports of other workspace packages. All of these count:
 
 ```typescript
-import { helper } from '@myorg/utils';
-import type { User } from '@myorg/types';
-export { Button } from '@myorg/ui';
-import legacy = require('@myorg/legacy');
-const charts = await import('@myorg/charts');
-type Api = typeof import('@myorg/api');
+import { helper } from "@myorg/utils";
+import type { User } from "@myorg/types";
+export { Button } from "@myorg/ui";
+import legacy = require("@myorg/legacy");
+const charts = await import("@myorg/charts");
+type Api = typeof import("@myorg/api");
 ```
 
 `require()` calls count too.
