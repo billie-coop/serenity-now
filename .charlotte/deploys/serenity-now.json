@@ -4,12 +4,12 @@
 	"targets": {
 		"docs": {
 			"production": {
-				"version": "0.7.0",
-				"tag": "v0.7.0",
-				"commit": "d8015f8d257f38a7bb56be8637ee36176a68b996",
-				"deployedAt": "2026-12-16T20:46:44.249Z",
+				"version": "0.7.1",
+				"tag": "v0.7.1",
+				"commit": "7ad4982434c39f76444844de36fe0760c6db37e5",
+				"deployedAt": "2026-12-16T20:58:22.242Z",
 				"by": "stephenlaughton",
-				"run": "https://github.com/billie-coop/serenity-now/actions/runs/49900842831",
+				"run": "https://github.com/billie-coop/serenity-now/actions/runs/49903122075",
 				"rollback": false
 			}
 		},
