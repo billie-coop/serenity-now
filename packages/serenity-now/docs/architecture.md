@@ -7,9 +7,9 @@ A short map of the code for contributors.
 `serenity-now` runs the same phases for every command (`analyzeWorkspace` and `syncFiles` in `src/workflow.ts`):
 
 1. **Load config** (`infra/phases/config_loader.ts`): parse and validate `serenity-now.config.jsonc`, collecting every problem.
-2. **Discover workspace** (`infra/phases/workspace_discovery.ts`): find workspace `package.json` files from the root `workspaces` globs and match each project to the first `workspaceTypes` pattern it fits.
+2. **Discover workspace** (`infra/phases/workspace_discovery.ts`): find workspace `package.json` files from the root `workspaces` globs, match each project to the first `workspaceTypes` pattern it fits, and check names, tsconfig files and that no published package is private.
 3. **Analyze sources** (`infra/phases/source_analyzer.ts`): one TypeScript 7 session loads every project's tsconfig files (root, nested `tsconfig.json` files, and local references; nested ones are read-only) and reads imports (marking those in test files, and recording packages imported only through ignored specifiers), entry points, subpath exports and (when needed) exports.
-4. **Resolve graph** (`core/graph.ts`): turn imports into workspace dependencies, then detect cycles and diamonds.
+4. **Resolve graph** (`core/graph.ts`): turn imports into workspace dependencies, stop on any that can't be referenced (no entry point, not `composite`), a published package's private runtime dependencies and nested tsconfig files missing the source condition, then detect cycles and diamonds.
 5. Then, depending on the command:
    - **sync**: `core/sync_plan.ts` plans the edits for each file (each project's `package.json` and `tsconfig.json`, then the root solution tsconfig's references) and `infra/phases/change_emitter.ts` applies them with `jsonc-parser`, keeping comments, then runs the configured `formatCommand` on the changed files.
    - **health**, **detect-unused-exports**, **generate-report**: format the graph and `core/unused_exports.ts` results (`interface/cli/output/`).

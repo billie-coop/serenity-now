@@ -24,7 +24,7 @@ export const DOCS = {
 		{
 			name: "sync",
 			description:
-				"Update package.json dependencies and tsconfig.json paths/references (default)",
+				"Sync package.json dependencies and tsconfig.json paths, customConditions and references (default)",
 		},
 		{
 			name: "health",
