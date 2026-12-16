@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 (2026-12-16)
+
+- - A relative import that lands in another workspace project stops the run, with the fix: import the package by name, and export the file if it isn't exported yet.
+  - A tsconfig the root tsconfig references inside a project, like a sibling `tsconfig.e2e.json`, is scanned. A `tsconfig.*.json` nothing reaches is a warning; `excludePatterns` silences it.
+  - Exports: a non-code file (README, JSON) needs no source condition, the condition can be an object of conditions, built files it names needn't exist yet, and a package can export only subpaths.
+  - `health` and `detect-unused-exports` don't report a package with a `bin` as unused.
+  - serenity-now is command-line only, with no JavaScript API. The package's only exports, `./README.md` and `./docs`, are for its docs site.
+- Docs: Requirements and Common issues say an imported package's tsconfig must set `composite`; the README shows what sync prints for published packages and the root tsconfig, and that sync can add to `devDependencies`. `--help` and the starter config mention `customConditions`.
+
 ## 0.7.2 (2026-12-16)
 
 - A `"private": true` package whose workspace type sets `"published": true` is now an error, since npm won't publish it. A new "Common issues" section in the README lists the errors you'll see when something's off, such as Vite, Vitest or Node looking for `dist/` without the source condition, and the fix for each.
