@@ -3,32 +3,32 @@ import { DEMOS, type Demo } from "../demos";
 
 /** Color a line of CLI output the way the terminal would. */
 function lineClass(line: string): string {
-	if (line.startsWith("═══")) return "font-semibold text-cyan-300";
-	if (line.startsWith("  +")) return "text-emerald-300";
+	if (line.startsWith("═══")) return "font-semibold text-(--site-accent)";
+	if (line.startsWith("  +")) return "text-(--site-add)";
 	if (line.startsWith("  -") && line.endsWith("(not imported)"))
-		return "text-rose-300";
+		return "text-(--site-remove)";
 	if (line.startsWith("✗") || line.startsWith("Use --force"))
-		return "text-rose-300";
-	if (line.startsWith("✓") || line.startsWith("✅")) return "text-emerald-300";
-	if (line.startsWith("→")) return "text-gray-400";
-	return "text-gray-200";
+		return "text-(--site-remove)";
+	if (line.startsWith("✓") || line.startsWith("✅")) return "text-(--site-add)";
+	if (line.startsWith("→")) return "text-(--site-muted)";
+	return "text-(--site-text)";
 }
 
 function editLineClass(line: string): string {
-	if (line.startsWith("+")) return "bg-emerald-500/10 text-emerald-300";
-	if (line.startsWith("-")) return "bg-rose-500/10 text-rose-300";
-	return "text-gray-400";
+	if (line.startsWith("+")) return "bg-emerald-500/10 text-(--site-add)";
+	if (line.startsWith("-")) return "bg-rose-500/10 text-(--site-remove)";
+	return "text-(--site-muted)";
 }
 
 function DemoBody({ demo }: { demo: Demo }) {
 	return (
-		<div className="max-h-[30rem] overflow-auto p-4 font-mono text-xs leading-relaxed">
+		<div className="my-4 max-h-80 [@media(min-height:60rem)]:max-h-[30rem] overflow-auto px-4 font-mono text-xs leading-5">
 			{demo.edit && (
-				<div className="mb-4 rounded-md border border-gray-700/70">
-					<div className="border-b border-gray-700/70 px-3 py-1.5 text-[11px] text-gray-400">
+				<div className="mb-4 overflow-hidden rounded-md border border-(--site-border)">
+					<div className="border-b border-(--site-border) px-3 py-1.5 bg-(--site-surface) text-xs text-(--site-muted)">
 						{demo.edit.file}
 					</div>
-					<pre className="py-1.5">
+					<pre className="py-1.5 whitespace-pre-wrap wrap-anywhere">
 						{demo.edit.lines.map((line) => (
 							<div key={line} className={`px-3 ${editLineClass(line)}`}>
 								{line}
@@ -37,10 +37,10 @@ function DemoBody({ demo }: { demo: Demo }) {
 					</pre>
 				</div>
 			)}
-			<pre>
+			<pre className="whitespace-pre-wrap wrap-anywhere">
 				<div>
-					<span className="select-none text-teal-400">$ </span>
-					<span className="text-white">{demo.command}</span>
+					<span className="select-none text-(--site-accent)">$ </span>
+					<span className="text-(--site-text)">{demo.command}</span>
 				</div>
 				{demo.output.split("\n").map((line, i) => (
 					// biome-ignore lint/suspicious/noArrayIndexKey: static output, lines repeat
@@ -60,16 +60,16 @@ export function Terminal() {
 	if (!demo) return null;
 
 	return (
-		<div className="overflow-hidden rounded-xl border border-gray-800 bg-gray-950 shadow-xl">
-			<div className="flex items-center gap-2 border-b border-gray-800 px-3 py-2">
+		<div className="overflow-hidden rounded-xl border border-(--site-border) bg-(--site-code-bg) shadow-md dark:shadow-xl">
+			<div className="flex items-center gap-2 border-b border-(--site-border) px-3 py-2">
 				<span className="size-3 rounded-full bg-rose-500/80" />
 				<span className="size-3 rounded-full bg-amber-400/80" />
 				<span className="size-3 rounded-full bg-emerald-500/80" />
 				<span
 					className={`ml-auto rounded px-1.5 py-0.5 font-mono text-[11px] ${
 						demo.exitCode === 0
-							? "bg-emerald-500/15 text-emerald-300"
-							: "bg-rose-500/15 text-rose-300"
+							? "bg-emerald-500/15 text-(--site-add)"
+							: "bg-rose-500/15 text-(--site-remove)"
 					}`}
 				>
 					exit {demo.exitCode}
@@ -78,7 +78,7 @@ export function Terminal() {
 			<div
 				role="tablist"
 				aria-label="Example runs"
-				className="flex gap-1 overflow-x-auto border-b border-gray-800 px-2 py-1.5"
+				className="flex gap-1 overflow-x-auto border-b border-(--site-border) px-2 py-1.5"
 			>
 				{DEMOS.map((d) => (
 					<button
@@ -87,17 +87,17 @@ export function Terminal() {
 						role="tab"
 						aria-selected={d.id === demo.id}
 						onClick={() => setActiveId(d.id)}
-						className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${
+						className={`cursor-pointer whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${
 							d.id === demo.id
-								? "bg-gray-800 text-white"
-								: "text-gray-400 hover:text-gray-200"
+								? "bg-(--site-surface) text-(--site-accent)"
+								: "text-(--site-muted) hover:text-(--site-text)"
 						}`}
 					>
 						{d.label}
 					</button>
 				))}
 			</div>
-			<DemoBody demo={demo} />
+			<DemoBody key={demo.id} demo={demo} />
 		</div>
 	);
 }

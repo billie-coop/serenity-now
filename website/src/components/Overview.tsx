@@ -18,11 +18,11 @@ function CopyCommand({ command }: { command: string }) {
 			type="button"
 			onClick={copy}
 			title="Copy to clipboard"
-			className="group flex max-w-full flex-wrap items-center gap-2 text-left rounded-md bg-(--site-surface) px-4 py-2 font-mono text-sm text-(--site-text) shadow-sm hover:bg-(--site-border)"
+			className="group flex max-w-full cursor-pointer border border-(--site-border) flex-wrap items-center gap-2 text-left rounded-md bg-(--site-surface) px-4 py-2 font-mono text-sm text-(--site-text) shadow-sm hover:bg-(--site-border)"
 		>
 			<span className="text-(--site-muted)">$</span> {command}
-			<span className="text-xs text-(--site-muted) group-hover:text-(--site-text)">
-				{copied ? "✓ copied" : "copy"}
+			<span className="min-w-12 text-right text-xs text-(--site-muted) group-hover:text-(--site-text)">
+				{copied ? "Copied" : "Copy"}
 			</span>
 		</button>
 	);
@@ -30,15 +30,17 @@ function CopyCommand({ command }: { command: string }) {
 
 function Hero() {
 	return (
-		<section className="grid grid-cols-1 gap-8 pt-7 pb-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:pt-8 lg:pb-7">
+		<section className="grid grid-cols-1 gap-8 pt-7 pb-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:pt-8 lg:pb-3">
 			<div>
-				<h1 className="text-3xl font-bold tracking-tight text-(--site-text) sm:text-4xl">
+				<h1 className="text-3xl font-bold tracking-tight text-(--site-text) sm:text-5xl">
 					serenity-now
 				</h1>
-				<p className="mt-4 text-base text-(--site-muted)">
+				<p className="mt-4 text-lg text-(--site-muted)">
 					Syncs TypeScript monorepo dependencies, tsconfig{" "}
-					<code className="text-base">paths</code> and project{" "}
-					<code className="text-base">references</code> with your imports.
+					<code className="text-base text-(--site-text)">paths</code> and
+					project{" "}
+					<code className="text-base text-(--site-text)">references</code> with
+					your imports.
 				</p>
 				<div className="mt-6 flex flex-wrap items-center gap-3">
 					<CopyCommand command={`npx ${DOCS.npmPackage}`} />
@@ -81,16 +83,16 @@ function ThreeFiles() {
 			<h2 className="text-2xl font-bold tracking-tight text-(--site-text)">
 				Examples
 			</h2>
-			<div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+			<div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[4fr_3fr_5fr]">
 				{THREE_FILES.map((f) => (
 					<div
 						key={f.file}
 						className="flex flex-col overflow-hidden rounded-lg border border-(--site-border)"
 					>
-						<p className="border-b border-(--site-border) px-3 py-2 font-mono text-xs text-(--site-muted)">
+						<p className="border-b border-(--site-border) bg-(--site-surface) px-3 py-2 font-mono text-xs text-(--site-muted)">
 							{f.file}
 						</p>
-						<pre className="flex-1 overflow-x-auto bg-slate-950 px-3 py-2 font-mono text-xs leading-normal text-slate-100">
+						<pre className="flex-1 whitespace-pre-wrap wrap-anywhere bg-(--site-code-bg) p-3 font-mono text-xs leading-normal text-(--site-text)">
 							{f.code}
 						</pre>
 					</div>
