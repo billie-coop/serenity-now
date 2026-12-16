@@ -76,17 +76,6 @@ It isn't a build tool (use Nx, Turborepo or Moon for task running and caching), 
    }
    ```
 
-   If your package manager only installs releases older than a minimum age (Bun's `minimumReleaseAge`, pnpm's `minimumReleaseAge`), a serenity-now release newer than that won't install. Wait it out, or let serenity-now through while it's new:
-
-   ```toml
-   # bunfig.toml
-   [install]
-   minimumReleaseAge = 604800 # seconds: a week
-   minimumReleaseAgeExcludes = ["@billie-coop/serenity-now"]
-   ```
-
-   (pnpm: `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.) The exclusion lets every serenity-now release through, so take it out again once the version you pinned is older than the minimum age.
-
 ## What sync changes
 
 Add an import of `@example/utils` to the mobile app, and serenity-now adds the dependency, the `paths` entries and the project reference:
@@ -556,10 +545,6 @@ serenity-now reads tsconfig files with TypeScript 7, which removed `baseUrl`, `m
 ```
 
 If only tests import it, they're probably not matched by [`testPatterns`](#testpatterns), whose imports go in `devDependencies` on their own.
-
-### A new serenity-now release won't install
-
-A package manager with a minimum release age (Bun's and pnpm's `minimumReleaseAge`) skips releases younger than it. See [Quick start](#quick-start) for letting serenity-now through.
 
 ## Requirements
 
