@@ -57,6 +57,19 @@ describe("applyJsonEdits", () => {
 		);
 	});
 
+	test("writes one-property objects in arrays on one line, as references are", () => {
+		const text = '{\n\t"files": [],\n\t"references": [{ "path": "a" }]\n}\n';
+		const result = applyJsonEdits(text, [
+			{
+				path: ["references"],
+				value: [{ path: "a" }, { path: "b" }, { path: "c", prepend: true }],
+			},
+		]);
+		expect(result).toBe(
+			'{\n\t"files": [],\n\t"references": [\n\t\t{ "path": "a" },\n\t\t{ "path": "b" },\n\t\t{\n\t\t\t"path": "c",\n\t\t\t"prepend": true\n\t\t}\n\t]\n}\n',
+		);
+	});
+
 	test("keeps CRLF line endings", () => {
 		const text = '{\r\n  "name": "x"\r\n}\r\n';
 		const result = applyJsonEdits(text, [{ path: ["private"], value: true }]);

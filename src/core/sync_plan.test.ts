@@ -22,6 +22,7 @@ const utils = makeProject("@x/utils");
 const old = makeProject("@x/old");
 const inventory = makeInventory([app, ui, utils, old]);
 const config = makeConfig();
+const CONDITION = config.sourceCondition;
 const APP_TSCONFIG = `${ROOT}/apps/app/tsconfig.json`;
 
 function resolved(
@@ -287,7 +288,13 @@ describe("planPackageJson: ignored imports", () => {
 
 describe("planTsconfig", () => {
 	test("adds paths and references for workspace dependencies", () => {
-		const plan = planTsconfig(resolved([ui]), {}, APP_TSCONFIG, inventory);
+		const plan = planTsconfig(
+			resolved([ui]),
+			{},
+			APP_TSCONFIG,
+			inventory,
+			CONDITION,
+		);
 		expect(plan.edits).toEqual([
 			{
 				path: ["compilerOptions", "paths", "@x/ui"],
@@ -308,7 +315,7 @@ describe("planTsconfig", () => {
 		const project = resolved([ui]);
 		const dep = project.dependencies["@x/ui"];
 		if (dep) dep.entryPoint = "index.ts";
-		const plan = planTsconfig(project, {}, APP_TSCONFIG, inventory);
+		const plan = planTsconfig(project, {}, APP_TSCONFIG, inventory, CONDITION);
 		expect(plan.edits.slice(0, 2).map((e) => e.value)).toEqual([
 			["../../packages/ui/index.ts"],
 			["../../packages/ui/*"],
@@ -332,6 +339,7 @@ describe("planTsconfig", () => {
 			},
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan.edits).toEqual([
 			{ path: ["compilerOptions", "paths", "@x/old"], value: undefined },
@@ -360,6 +368,7 @@ describe("planTsconfig", () => {
 			},
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan.edits).toEqual([
 			{
@@ -395,6 +404,7 @@ describe("planTsconfig", () => {
 			},
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan).toEqual({ edits: [], changes: [] });
 	});
@@ -406,6 +416,7 @@ describe("planTsconfig", () => {
 			{},
 			APP_TSCONFIG,
 			makeInventory([app, jsOnly]),
+			CONDITION,
 		);
 		expect(plan.edits.map((e) => e.path)).toEqual([
 			["compilerOptions", "paths", "@x/js"],
@@ -419,6 +430,7 @@ describe("planTsconfig", () => {
 			{ compilerOptions: { strict: true } },
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan).toEqual({ edits: [], changes: [] });
 	});
@@ -429,6 +441,7 @@ describe("planTsconfig", () => {
 			{ references: [{ path: "../../packages/old" }] },
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan.edits).toEqual([{ path: ["references"], value: [] }]);
 	});
@@ -448,6 +461,7 @@ describe("planTsconfig", () => {
 			{ compilerOptions: { strict: true } },
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan.edits).toEqual([
 			{ path: ["extends"], value: "../../tsconfig.base.json" },
@@ -469,6 +483,7 @@ describe("planTsconfig", () => {
 			},
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan).toEqual({ edits: [], changes: [] });
 	});
@@ -486,50 +501,6 @@ describe("planTsconfig: subpaths", () => {
 		if (resolvedDep) resolvedDep.subpaths = subpaths;
 		return result;
 	}
-
-	test("a published package gets exactly the subpaths its exports offer", () => {
-		const lib = makeProject("@x/lib", { workspaceConfig: { published: true } });
-		const plan = planTsconfig(
-			importing(lib, [sub("utils/*", "src/utils/*.ts", "src/utils/*.tsx")]),
-			{
-				compilerOptions: {
-					paths: { "@x/lib/*": ["../../packages/lib/src/*"] },
-				},
-			},
-			APP_TSCONFIG,
-			makeInventory([app, lib]),
-		);
-		expect(plan.changes).toEqual([
-			{
-				action: "remove",
-				description: `paths["@x/lib/*"] (not in @x/lib's exports)`,
-			},
-			{
-				action: "add",
-				description: 'paths["@x/lib"] = ["../../packages/lib/src/index.ts"]',
-			},
-			{
-				action: "add",
-				description:
-					'paths["@x/lib/utils/*"] = ["../../packages/lib/src/utils/*.ts","../../packages/lib/src/utils/*.tsx"]',
-			},
-			{ action: "add", description: 'reference "../../packages/lib"' },
-		]);
-	});
-
-	test('a published package whose exports offer only "." gets no wildcard', () => {
-		const lib = makeProject("@x/lib", { workspaceConfig: { published: true } });
-		const plan = planTsconfig(
-			importing(lib, []),
-			{},
-			APP_TSCONFIG,
-			makeInventory([app, lib]),
-		);
-		expect(plan.edits.map((e) => e.path)).toEqual([
-			["compilerOptions", "paths", "@x/lib"],
-			["references"],
-		]);
-	});
 
 	test("any other package keeps its wildcard, plus the exact subpaths it wouldn't find", () => {
 		const data = makeProject("@x/data");
@@ -550,6 +521,7 @@ describe("planTsconfig: subpaths", () => {
 			},
 			APP_TSCONFIG,
 			makeInventory([app, data]),
+			CONDITION,
 		);
 		expect(plan.edits.map((e) => e.path[2])).toEqual([
 			"@x/data",
@@ -596,10 +568,120 @@ describe("planTsconfig: subpaths", () => {
 			},
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan.edits.map((e) => e.path)).toEqual([
 			["compilerOptions", "paths", "@x/old"],
 			["compilerOptions", "paths", "@x/old/books.json"],
+		]);
+	});
+});
+
+describe("planTsconfig: the source condition", () => {
+	const lib = makeProject("@x/lib", { workspaceConfig: { published: true } });
+	const libInventory = makeInventory([app, lib]);
+
+	function importingLib(customConditions?: string[]): ResolvedProject {
+		const result = makeResolvedProject(
+			app,
+			[lib],
+			customConditions ? { customConditions } : {},
+		);
+		const dep = result.dependencies[lib.id];
+		if (dep) dep.viaCondition = true;
+		return result;
+	}
+
+	test("a package found through the condition gets customConditions and a reference, and its paths are removed", () => {
+		const plan = planTsconfig(
+			importingLib([]),
+			{
+				compilerOptions: {
+					paths: {
+						"@x/lib": ["../../packages/lib/src/index.ts"],
+						"@x/lib/github": ["../../packages/lib/src/github/index.ts"],
+					},
+				},
+			},
+			APP_TSCONFIG,
+			libInventory,
+			CONDITION,
+		);
+		expect(plan.changes).toEqual([
+			{
+				action: "remove",
+				description: `paths["@x/lib"] (found through the "${CONDITION}" condition)`,
+			},
+			{
+				action: "remove",
+				description: `paths["@x/lib/github"] (found through the "${CONDITION}" condition)`,
+			},
+			{
+				action: "add",
+				description: `compilerOptions.customConditions = ["${CONDITION}"]`,
+			},
+			{ action: "add", description: 'reference "../../packages/lib"' },
+		]);
+		expect(plan.edits).toContainEqual({
+			path: ["compilerOptions", "customConditions"],
+			value: [CONDITION],
+		});
+	});
+
+	test("nothing to add when customConditions is inherited through extends", () => {
+		const plan = planTsconfig(
+			importingLib([CONDITION]),
+			{ references: [{ path: "../../packages/lib" }] },
+			APP_TSCONFIG,
+			libInventory,
+			CONDITION,
+		);
+		expect(plan).toEqual({ edits: [], changes: [] });
+	});
+
+	test("the condition is added to the conditions already in effect", () => {
+		const own = planTsconfig(
+			importingLib(["node"]),
+			{
+				compilerOptions: { customConditions: ["node"] },
+				references: [{ path: "../../packages/lib" }],
+			},
+			APP_TSCONFIG,
+			libInventory,
+			CONDITION,
+		);
+		expect(own.changes).toEqual([
+			{
+				action: "update",
+				description: `compilerOptions.customConditions = ["node","${CONDITION}"]`,
+			},
+		]);
+		const inherited = planTsconfig(
+			importingLib(["worker"]),
+			{ references: [{ path: "../../packages/lib" }] },
+			APP_TSCONFIG,
+			libInventory,
+			CONDITION,
+		);
+		expect(inherited.edits).toEqual([
+			{
+				path: ["compilerOptions", "customConditions"],
+				value: ["worker", CONDITION],
+			},
+		]);
+	});
+
+	test("no customConditions without a dependency found through the condition", () => {
+		const plan = planTsconfig(
+			makeResolvedProject(app, [ui]),
+			{},
+			APP_TSCONFIG,
+			inventory,
+			CONDITION,
+		);
+		expect(plan.edits.map((e) => e.path)).not.toContainEqual([
+			"compilerOptions",
+			"customConditions",
 		]);
 	});
 });
@@ -624,6 +706,7 @@ describe("planTsconfig: ignored imports", () => {
 			},
 			APP_TSCONFIG,
 			inventory,
+			CONDITION,
 		);
 		expect(plan).toEqual({ edits: [], changes: [] });
 	});

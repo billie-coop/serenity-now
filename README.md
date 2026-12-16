@@ -67,6 +67,8 @@ It isn't a build tool (use Nx, Turborepo or Moon for task running and caching), 
 
    It installs the `serenity-now` command. Versions up to 0.3.1 were published as `serenity-now`, which is deprecated; switch to `@billie-coop/serenity-now`.
 
+   If your package manager only installs releases older than a minimum age (Bun's `minimumReleaseAge` in `bunfig.toml`, pnpm's `minimumReleaseAge`), a release newer than that won't install. Wait it out, or let it through while it's new: in Bun, add `"@billie-coop/serenity-now"` to `minimumReleaseAgeExcludes` (pnpm: `minimumReleaseAgeExclude`), and take it out again once the release is old enough.
+
    ```json
    {
      "scripts": {
@@ -82,9 +84,7 @@ Add an import of `@example/utils` to the mobile app, and serenity-now adds the d
 
 ```text
 $ npx @billie-coop/serenity-now --dry-run
-...
-═══ Checking Files ═══
-→ 2 file(s) need updating
+→ 5 projects, 42 files, 7 workspace dependencies
 @example/mobile: apps/mobile/package.json
   + dependencies["@example/utils"] = "workspace:*"
 @example/mobile: apps/mobile/tsconfig.json
@@ -108,7 +108,7 @@ For every project whose sources it could scan, sync:
 
 - adds each imported workspace package to `dependencies`, unless it's already in `devDependencies` or `peerDependencies`. In a [published](#published-libraries) package, a workspace package only its test files import goes in `devDependencies` instead (and moves there from `dependencies`).
 - removes workspace packages from `dependencies` that nothing imports
-- sets `compilerOptions.paths` for imported workspace packages to their source files (see [Entry points and subpaths](#entry-points-and-subpaths))
+- sets `compilerOptions.paths` for imported workspace packages to their source files (see [Entry points and subpaths](#entry-points-and-subpaths)). A [published](#published-libraries) package gets none: its `package.json` names its sources with the [source condition](#sourcecondition), and sync adds that condition to `compilerOptions.customConditions` instead.
 - adds `references` to imported workspace packages and removes references to ones no longer imported
 - applies the `packageJsonTemplate` and `tsconfigTemplate` of the project's workspace type
 
@@ -188,7 +188,6 @@ Every option is validated. Unknown options, wrong types and invalid values are r
     "packages/core": {
       "type": "shared-package",
       "published": true,
-      "build": { "outDir": "dist", "rootDir": "src" },
     },
     "packages/*": {
       "type": "shared-package",
@@ -225,6 +224,9 @@ Every option is validated. Unknown options, wrong types and invalid values are r
 
   // Named in --check's hint (default "serenity-now")
   "syncCommand": "bun run sync",
+
+  // The export condition naming a published package's sources (default "@billie-coop/source")
+  "sourceCondition": "@billie-coop/source",
 }
 ```
 
@@ -235,15 +237,14 @@ Keys are glob patterns matched against each workspace project's directory, relat
 Each entry has:
 
 - `type` (required): `"app"` or `"shared-package"`. Only shared packages are analyzed by `detect-unused-exports`.
-- `subType`: one of `mobile`, `db`, `marketing`, `plugin`, `ui`, `website`, `library`, `other`.
+- `subType`: one of `mobile`, `db`, `marketing`, `plugin`, `ui`, `website`, `library`, `other`. It's a label for your own reference and changes nothing serenity-now does.
 - `enforceNamePrefix`: package names must start with this string, or it's an error. `false` enforces no prefix.
 - `requiresTsconfig` (default `true`): whether the project must have a root `tsconfig.json`. Without one, the project is still scanned through any nested `tsconfig.json` files (e.g. `convex/tsconfig.json`) and its `package.json` is synced. With no tsconfig files at all it can't be scanned, so sync never modifies it.
 - `packageJsonTemplate`: fields merged into the project's `package.json` on every sync.
 - `tsconfigTemplate`: fields merged into the project's `tsconfig.json` on every sync.
-- `published` (default `false`): the package is published to npm, so its `exports` are its public API. Its test-only imports go in `devDependencies`, other projects get `paths` for exactly the subpaths its `exports` offer, and `detect-unused-exports` and `health` don't report its exports or the package as unused. See [Published libraries](#published-libraries).
-- `build`: `{ "outDir": "dist", "rootDir": "src" }` says the package's build output in `outDir` is built from `rootDir` (both relative to the package), for a bundler like vp pack (tsdown) whose output isn't a tsconfig `outDir`. Entry points and subpath exports inside `outDir` then map back to their sources. See [Entry points and subpaths](#entry-points-and-subpaths).
+- `published` (default `false`): the package is published to npm, so its `exports` are its public API. Each export must name its source with the [source condition](#sourcecondition); projects that import it get `customConditions` rather than `paths`. Its test-only imports go in `devDependencies`, it can't depend on a private workspace package, and `detect-unused-exports` and `health` don't report its exports or the package as unused. See [Published libraries](#published-libraries).
 
-Set `published` or `build` for a single package with an exact key, like `"packages/core"`, before the catch-all.
+Set `published` for a single package with an exact key, like `"packages/core"`, before the catch-all.
 
 Templates merge objects recursively and replace any other value, including arrays. `{{projectDir}}` in a string becomes the project's directory name.
 
@@ -293,11 +294,17 @@ Set another path (relative to the root) to sync that file instead, which must th
 
 ### `formatCommand`
 
-A command to run on the files sync changed, from the repo root, with their paths appended as arguments, e.g. `"vp fmt"`, `"prettier --write"` or `"biome format --write"`. Sync edits JSON in place, but writes new entries in its own style; this puts the files back in yours. It doesn't run for `--dry-run` or `--check`, or when nothing changed. If it fails, so does sync, with its output.
+A command to run on the files sync changed, from the repo root, with their paths appended as arguments, e.g. `"vp fmt"`, `"prettier --write"` or `"biome format --write"`. Sync edits JSON in place, but writes new entries in its own style; this puts the files back in yours. Sync prints a line saying it ran it and on how many files. It doesn't run for `--dry-run` or `--check`, or when nothing changed. If it fails, so does sync, with its output.
+
+Sync writes a reference as `{ "path": "../lib" }` on one line, the way formatters keep it.
 
 ### `syncCommand`
 
 The command `--check`'s hint tells people to run, e.g. `"bun run sync"`. The default is `"serenity-now"`.
+
+### `sourceCondition`
+
+The [export condition](https://nodejs.org/api/packages.html#conditional-exports) that names a package's source file beside each of its exports, `"@billie-coop/source"` by default. Every export of a [published](#published-libraries) package must have it; any other package can use it too. It's namespaced so tools that give a plain `source` condition a meaning of their own leave it alone. See [Published libraries](#published-libraries).
 
 ### Removed options
 
@@ -305,6 +312,7 @@ These are rejected with a message explaining why:
 
 - `tsconfig` (`incremental`, `preserveOutDir`, `typeOnlyInDevDependencies`): these never had any effect.
 - Top-level `enforceNamePrefix`: set it per entry in `workspaceTypes` instead.
+- `build` in a workspace type: name each export's source with the [source condition](#sourcecondition) instead. Mapping `dist/` back to `src/` file by file broke when a bundler renamed an entry (`src/github/index.ts` built to `dist/github.js`).
 
 ## How it works
 
@@ -337,14 +345,11 @@ type Api = typeof import("@myorg/api");
 
 `paths` point at the imported package's **source** entry point, so editors and `tsc` resolve workspace packages without building them first. The entry point is whatever the package's `package.json` declares: `exports["."]`, then `types`, then `main`/`module`. There's no `src/index.ts` fallback, so a package that other projects import must declare one.
 
-If the entry point is build output, it's mapped back to its source: inside the workspace type's [`build`](#workspacetypes-required) `outDir`, to the matching file under its `rootDir`; inside the package's tsconfig `outDir`, to the matching file under the tsconfig's `rootDir`. `dist/index.d.ts` maps to `src/index.ts`, `dist/view.js` to `src/view.tsx`, and so on.
+If the entry point is build output inside the package's tsconfig `outDir`, it's mapped back to the matching file under the tsconfig's `rootDir`: `dist/index.d.ts` to `src/index.ts`, `dist/view.js` to `src/view.tsx`, and so on. A bundler's output isn't mapped, because a bundler can rename entries; a bundled package names its sources with the [source condition](#sourcecondition) instead (see [Published libraries](#published-libraries)).
 
-Subpaths come from `exports` too, mapped the same way:
+The package also gets `"@myorg/utils/*"` for its entry point's directory, as monorepo bundlers like Metro and Next resolve deep imports through tsconfig `paths`, and a path for each exact subpath export that wildcard wouldn't find, like `"./books.json": "./data/books.json"`. A subpath whose file can't be found gets no path, with a warning.
 
-- A `published` package gets a path for each subpath its `exports` offer (`"./utils/*"` becomes `"@myorg/lib/utils/*"`), pointing at the sources behind it, and nothing else. A deep import npm users couldn't make doesn't type-check in the repo either. Paths under its name that its `exports` don't offer are removed.
-- Any other package gets `"@myorg/utils/*"` for its entry point's directory, as monorepo bundlers like Metro and Next resolve deep imports through tsconfig `paths`. It also gets a path for each exact subpath export that wildcard wouldn't find, like `"./books.json": "./data/books.json"`.
-
-A subpath whose file can't be found gets no path, with a warning.
+A package whose exports name their sources with the source condition (every published package does) gets no `paths` at all: TypeScript follows its `exports` itself.
 
 ### Health checks
 
@@ -411,16 +416,33 @@ Then `tsc --build` at the root type-checks the whole monorepo in dependency orde
 
 ## Published libraries
 
-serenity-now started as a tool for a private monorepo whose packages point at their source and are never published. In a repo of libraries built with a bundler and published to npm, mark each published package and say where its build comes from:
+serenity-now started as a tool for a private monorepo whose packages point at their source and are never published. A library published to npm points its `exports` at build output instead, which a fresh checkout doesn't have. So each export also names its source, with an [export condition](https://nodejs.org/api/packages.html#conditional-exports) of its own, `@billie-coop/source`, first:
+
+```jsonc
+// packages/core/package.json
+{
+  "name": "@myorg/core",
+  "exports": {
+    ".": {
+      "@billie-coop/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js",
+    },
+    "./github": {
+      "@billie-coop/source": "./src/github/index.ts",
+      "types": "./dist/github.d.ts",
+      "default": "./dist/github.js",
+    },
+  },
+}
+```
+
+npm users' tools don't know the condition, so they get `dist/`. Tools in the repo that do resolve straight to source, before anything is built. Then mark the package as published:
 
 ```jsonc
 {
   "workspaceTypes": {
-    "packages/core": {
-      "type": "shared-package",
-      "published": true,
-      "build": { "outDir": "dist", "rootDir": "src" },
-    },
+    "packages/core": { "type": "shared-package", "published": true },
     "packages/*": { "type": "shared-package" },
     "apps/*": { "type": "app" },
   },
@@ -429,12 +451,39 @@ serenity-now started as a tool for a private monorepo whose packages point at th
 }
 ```
 
-With the package's `exports` pointing at `dist/` (as vp pack writes them), this is what changes:
+This is what changes:
 
-- **`build`**: the entry point `dist/index.d.ts` maps to `src/index.ts`, so `paths` point at source and `tsc --build` works on a clean checkout, before anything is built.
-- **`published`**: imports from test files (`testPatterns`) go in `devDependencies`, not `dependencies`. Other projects get `paths` only for the subpaths `exports` offers, so `@myorg/core/internal` doesn't type-check in the repo when it wouldn't resolve from npm. `detect-unused-exports` doesn't flag the public API.
+- **Every export must name its source.** The condition comes first, since TypeScript and bundlers take the first condition they know, and it points at a file that exists (for a `*` pattern, at least one). A published package without `exports`, or an export without the condition, stops the run (sync, `--check` and every other command) with a list of what to fix. The condition is [`sourceCondition`](#sourcecondition) if you'd rather use your own name.
+- **`customConditions`, not `paths`.** A project that imports the package gets the condition in its tsconfig's `compilerOptions.customConditions` (unless it already has it, say through `extends`), and no `paths` for it; any it had are removed. TypeScript then follows the package's `exports` from `node_modules` to `src/`, so `tsc --build` works on a clean checkout, and a deep import npm users couldn't make doesn't type-check in the repo either. Run your package manager's install after a sync adds a dependency, so the package is linked into `node_modules`. serenity-now never writes nested tsconfig files (like Vite's `tsconfig.app.json`), so if one of them imports the package and doesn't have the condition, the run stops and names it; set `customConditions` there or in a file it extends.
+- **Test-only imports go in `devDependencies`**, not `dependencies` (see [`testPatterns`](#testpatterns)).
+- **No private dependencies.** A published package whose code imports a `"private": true` workspace package fails the run: installing it from npm would fail, since the private one isn't there. Bundle the private package into the published one and list it in `devDependencies` (sync leaves it there), or publish it.
+- **Its exports are its public API**, so `detect-unused-exports` doesn't flag them.
 
-`published` and `build` are separate: a published package whose `exports` point at source needs no `build`.
+### Vite, vp and Vitest
+
+Tell Vite the condition too, so dev servers, builds and tests in the repo load source: `resolve.conditions` for the browser, and `ssr.resolve.conditions` for server code and for Vitest tests that run in Node. Setting either replaces Vite's defaults, so keep them:
+
+```typescript
+// vite.config.ts
+import {
+  defaultClientConditions,
+  defaultServerConditions,
+  defineConfig,
+} from "vite"; // or "vite-plus"
+
+export default defineConfig({
+  resolve: {
+    conditions: ["@billie-coop/source", ...defaultClientConditions],
+  },
+  ssr: {
+    resolve: {
+      conditions: ["@billie-coop/source", ...defaultServerConditions],
+    },
+  },
+});
+```
+
+To run a script against source with Node (22.18 or later strips types itself) or tsx, pass `--conditions=@billie-coop/source`.
 
 ## Requirements
 
@@ -442,7 +491,7 @@ With the package's `exports` pointing at `dist/` (as vp pack writes them), this 
 - Workspaces declared in the root `package.json` (npm, yarn or bun). pnpm's `pnpm-workspace.yaml` isn't read.
 - Every workspace project needs a `package.json` with a `name`, and a `tsconfig.json` unless its workspace type sets `"requiresTsconfig": false`.
 - tsconfig files that TypeScript 7 accepts. serenity-now analyzes your code with TypeScript 7 (the native compiler), so options it removed, such as `baseUrl` or `moduleResolution: "node"`, are reported as errors. Your own build can stay on whatever TypeScript version you like.
-- Packages that other projects import must declare an entry point (`exports`, `types` or `main`).
+- Packages that other projects import must declare an entry point (`exports`, `types` or `main`), and a published package must name its sources with the [source condition](#sourcecondition).
 
 ## Design philosophy
 

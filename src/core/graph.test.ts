@@ -280,6 +280,116 @@ describe("resolveGraph", () => {
 		expect(deps(graph, "a")).toEqual([]);
 	});
 
+	describe("the source condition", () => {
+		const CONDITION = "@billie-coop/source";
+		const app = makeProject("app", {
+			relativeRoot: "apps/app",
+			workspaceType: "app",
+		});
+		const lib = makeProject("@x/lib", { workspaceConfig: { published: true } });
+		const inventory = makeInventory([app, lib]);
+		const NESTED = "/repo/apps/app/tsconfig.app.json";
+
+		const analysisWith = (customConditions: Record<string, string[]>) =>
+			makeAnalysis(
+				inventory,
+				{ app: [makeImport("@x/lib", { configPath: NESTED })] },
+				{ conditionPackages: { "@x/lib": true }, customConditions },
+			);
+
+		test("marks a dependency found through the condition, and passes on the tsconfig's customConditions", () => {
+			const graph = resolveGraph(
+				inventory,
+				makeAnalysis(
+					inventory,
+					{ app: ["@x/lib"] },
+					{
+						conditionPackages: { "@x/lib": true },
+						customConditions: { [app.tsconfigPath as string]: ["node"] },
+					},
+				),
+				makeConfig(),
+			);
+			expect(graph.projects.app?.dependencies["@x/lib"]?.viaCondition).toBe(
+				true,
+			);
+			expect(graph.projects.app?.customConditions).toEqual(["node"]);
+		});
+
+		test("a nested tsconfig that imports it must include the condition", () => {
+			expect(() =>
+				resolveGraph(inventory, analysisWith({ [NESTED]: [] }), makeConfig()),
+			).toThrow(NESTED);
+			expect(() =>
+				resolveGraph(
+					inventory,
+					analysisWith({ [NESTED]: [CONDITION] }),
+					makeConfig(),
+				),
+			).not.toThrow();
+		});
+	});
+
+	describe("published packages and private dependencies", () => {
+		const lib = makeProject("@x/lib", { workspaceConfig: { published: true } });
+		const data = makeProject("@x/data", { isPrivate: true });
+		const message =
+			"@x/lib depends on @x/data, which is private, so installing @x/lib from npm will fail. Bundle @x/data into @x/lib and move it to devDependencies, or publish it.";
+
+		test("a runtime import of a private package fails", () => {
+			const inventory = makeInventory([lib, data]);
+			expect(() =>
+				resolveGraph(
+					inventory,
+					makeAnalysis(inventory, { "@x/lib": ["@x/data"] }),
+					makeConfig(),
+				),
+			).toThrow(message);
+		});
+
+		test("a test-only import, or one listed in devDependencies or peerDependencies, is fine", () => {
+			const testOnly = makeInventory([lib, data]);
+			expect(() =>
+				resolveGraph(
+					testOnly,
+					makeAnalysis(testOnly, {
+						"@x/lib": [makeImport("@x/data", { inTestFile: true })],
+					}),
+					makeConfig(),
+				),
+			).not.toThrow();
+			for (const field of ["devDependencies", "peerDependencies"]) {
+				const listed = makeProject("@x/lib", {
+					workspaceConfig: { published: true },
+					packageJson: {
+						name: "@x/lib",
+						[field]: { "@x/data": "workspace:*" },
+					},
+				});
+				const inventory = makeInventory([listed, data]);
+				expect(() =>
+					resolveGraph(
+						inventory,
+						makeAnalysis(inventory, { "@x/lib": ["@x/data"] }),
+						makeConfig(),
+					),
+				).not.toThrow();
+			}
+		});
+
+		test("an unpublished package may depend on a private one", () => {
+			const internal = makeProject("@x/internal");
+			const inventory = makeInventory([internal, data]);
+			expect(() =>
+				resolveGraph(
+					inventory,
+					makeAnalysis(inventory, { "@x/internal": ["@x/data"] }),
+					makeConfig(),
+				),
+			).not.toThrow();
+		});
+	});
+
 	describe("cycles", () => {
 		test("detects each cycle once", () => {
 			const inventory = makeInventory([

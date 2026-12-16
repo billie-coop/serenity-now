@@ -1,4 +1,7 @@
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, symlinkSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { runCli } from "../../src/interface/cli/run.js";
@@ -9,6 +12,8 @@ import {
 	sharedPackage,
 	type TempRepo,
 } from "../../src/test_support/temp_repo.js";
+
+const require = createRequire(import.meta.url);
 
 const repos: TempRepo[] = [];
 afterEach(() => {
@@ -529,42 +534,47 @@ describe("configuration and usage errors", () => {
  * published, test data its tests import, and a website that uses both.
  */
 describe("published libraries", () => {
+	const SOURCE = "@billie-coop/source";
 	const PUBLISHED_CONFIG = {
 		workspaceTypes: {
-			"packages/core": {
-				type: "shared-package",
-				published: true,
-				build: { outDir: "dist", rootDir: "src" },
-			},
+			"packages/core": { type: "shared-package", published: true },
 			"packages/*": { type: "shared-package" },
 			"apps/*": { type: "app" },
 		},
 	};
 
-	const seaqLike = (config: object = {}): TempRepo =>
-		repoWith(
+	/**
+	 * A library built by vp pack and published, whose `github` entry is
+	 * src/github/index.ts but builds to dist/github.js, as charlotte's does.
+	 * node_modules links the packages, as a package manager would.
+	 */
+	const libraryRepo = (
+		config: object = {},
+		files: RepoFiles = {},
+	): TempRepo => {
+		const repo = repoWith(
 			{
 				"tsconfig.json": '{\n\t"files": [],\n\t"references": []\n}\n',
 				"packages/core/package.json": {
 					name: "@x/seaq",
-					main: "./dist/index.cjs",
-					types: "./dist/index.d.ts",
+					type: "module",
 					exports: {
 						".": {
-							import: {
-								types: "./dist/index.d.ts",
-								default: "./dist/index.js",
-							},
-							require: {
-								types: "./dist/index.d.cts",
-								default: "./dist/index.cjs",
-							},
+							[SOURCE]: "./src/index.ts",
+							types: "./dist/index.d.ts",
+							default: "./dist/index.js",
+						},
+						"./github": {
+							[SOURCE]: "./src/github/index.ts",
+							types: "./dist/github.d.ts",
+							default: "./dist/github.js",
 						},
 					},
 				},
 				"packages/core/tsconfig.json": {
 					compilerOptions: {
 						composite: true,
+						module: "nodenext",
 						outDir: "../../.tsc-out/packages/core",
 						rootDir: ".",
 					},
@@ -572,6 +582,8 @@ describe("published libraries", () => {
 				},
 				"packages/core/src/index.ts":
 					"export interface SeaqOptions { limit?: number }\nexport function seaq(_o?: SeaqOptions) { return 1; }\n",
+				"packages/core/src/github/index.ts":
+					"export function release(tag: string): string { return tag; }\n",
 				"packages/core/test/core.test.ts":
 					'import { contacts } from "@x/test-data";\nexport const n = contacts;\n',
 				"packages/test-data/package.json": {
@@ -583,21 +595,41 @@ describe("published libraries", () => {
 					},
 				},
 				"packages/test-data/tsconfig.json": {
-					compilerOptions: { composite: true },
+					compilerOptions: {
+						composite: true,
+						outDir: "../../.tsc-out/packages/test-data",
+					},
 					include: ["src"],
 				},
-				"packages/test-data/src/index.ts": "export const contacts = [];\n",
+				"packages/test-data/src/index.ts":
+					"export const contacts: string[] = [];\n",
 				"packages/test-data/data/books.json": "[]\n",
-				"apps/website/package.json": { name: "website" },
-				"apps/website/tsconfig.json": {},
+				"apps/website/package.json": { name: "website", type: "module" },
+				"apps/website/tsconfig.json": {
+					compilerOptions: {
+						composite: true,
+						module: "nodenext",
+						outDir: "../../.tsc-out/apps/website",
+					},
+					include: ["src"],
+				},
 				"apps/website/src/index.ts":
-					'import { seaq } from "@x/seaq";\nimport { contacts } from "@x/test-data";\nexport const r = seaq(contacts);\n',
+					'import { seaq } from "@x/seaq";\nimport { release } from "@x/seaq/github";\nimport { contacts } from "@x/test-data";\nexport const r = release(String(seaq({ limit: contacts.length })));\n',
+				...files,
 			},
 			{ ...PUBLISHED_CONFIG, ...config },
 		);
+		mkdirSync(repo.path("node_modules/@x"), { recursive: true });
+		symlinkSync(repo.path("packages/core"), repo.path("node_modules/@x/seaq"));
+		symlinkSync(
+			repo.path("packages/test-data"),
+			repo.path("node_modules/@x/test-data"),
+		);
+		return repo;
+	};
 
-	test("sync maps bundled output to source, keeps test-only imports dev-only and lists every project in the solution", async () => {
-		const repo = seaqLike();
+	test("sync sets customConditions instead of paths for a published package, keeps test-only imports dev-only and lists every project in the solution", async () => {
+		const repo = libraryRepo();
 
 		expect((await run(repo, [])).code).toBe(0);
 
@@ -608,28 +640,140 @@ describe("published libraries", () => {
 		expect(core.devDependencies).toEqual({ "@x/test-data": "workspace:*" });
 
 		const website = repo.readJson<{
-			compilerOptions: { paths: Record<string, string[]> };
+			compilerOptions: {
+				paths: Record<string, string[]>;
+				customConditions: string[];
+			};
 		}>("apps/website/tsconfig.json");
+		expect(website.compilerOptions.customConditions).toEqual([SOURCE]);
 		expect(website.compilerOptions.paths).toEqual({
-			"@x/seaq": ["../../packages/core/src/index.ts"],
 			"@x/test-data": ["../../packages/test-data/src/index.ts"],
 			"@x/test-data/*": ["../../packages/test-data/src/*"],
 			"@x/test-data/books.json": ["../../packages/test-data/data/books.json"],
 		});
 
-		expect(
-			repo.readJson<{ references: unknown[] }>("tsconfig.json").references,
-		).toEqual([
-			{ path: "apps/website" },
-			{ path: "packages/core" },
-			{ path: "packages/test-data" },
-		]);
+		expect(repo.read("tsconfig.json")).toContain(
+			'\t"references": [\n\t\t{ "path": "apps/website" },\n\t\t{ "path": "packages/core" },\n\t\t{ "path": "packages/test-data" }\n\t]',
+		);
 
 		expect((await run(repo, ["--check"])).code).toBe(0);
 	});
 
+	test("after sync, tsc -b type-checks a clean checkout, finding the renamed entry through the condition", async () => {
+		const repo = libraryRepo();
+		await run(repo, []);
+		expect(existsSync(repo.path("packages/core/dist"))).toBe(false);
+
+		const tscBuild = () =>
+			spawnSync(
+				process.execPath,
+				[
+					join(dirname(require.resolve("typescript/package.json")), "bin/tsc"),
+					"-b",
+				],
+				{ cwd: repo.root, encoding: "utf-8" },
+			);
+		const passing = tscBuild();
+		expect(passing.stdout + passing.stderr).toBe("");
+		expect(passing.status).toBe(0);
+
+		// Without the condition, TypeScript looks for dist/, which isn't built.
+		const tsconfig = repo.readJson<{ compilerOptions: object }>(
+			"apps/website/tsconfig.json",
+		);
+		repo.write({
+			"apps/website/tsconfig.json": {
+				...tsconfig,
+				compilerOptions: { ...tsconfig.compilerOptions, customConditions: [] },
+			},
+		});
+		const failing = tscBuild();
+		expect(failing.status).not.toBe(0);
+		expect(failing.stdout).toContain("@x/seaq/github");
+	});
+
+	test("an export without the source condition stops the run, and nothing is written", async () => {
+		const repo = libraryRepo(
+			{},
+			{
+				"packages/core/package.json": {
+					name: "@x/seaq",
+					exports: {
+						".": { [SOURCE]: "./src/index.ts", default: "./dist/index.js" },
+						"./github": {
+							types: "./dist/github.d.ts",
+							default: "./dist/github.js",
+						},
+					},
+				},
+			},
+		);
+		const before = contents(repo, ["apps/website/tsconfig.json"]);
+
+		for (const args of [[], ["--check"]]) {
+			const { code, output } = await run(repo, args);
+			expect(code).toBe(1);
+			expect(output).toContain(
+				`@x/seaq: exports["./github"] has no "${SOURCE}" condition naming its source`,
+			);
+		}
+		expect(contents(repo, ["apps/website/tsconfig.json"])).toEqual(before);
+	});
+
+	test("a nested tsconfig importing it without customConditions stops the run", async () => {
+		const repo = libraryRepo(
+			{},
+			{
+				"apps/website/tsconfig.json": {
+					files: [],
+					references: [{ path: "./tsconfig.app.json" }],
+				},
+				"apps/website/tsconfig.app.json": {
+					compilerOptions: { module: "nodenext", noEmit: true },
+					include: ["src"],
+				},
+			},
+		);
+		const { code, output } = await run(repo, []);
+		expect(code).toBe(1);
+		expect(output).toContain(
+			`doesn't include it. serenity-now only writes a project's tsconfig.json`,
+		);
+		expect(output).toContain("apps/website/tsconfig.app.json");
+	});
+
+	test("a published package can't depend on a private one, in sync or --check", async () => {
+		const repo = libraryRepo(
+			{},
+			{
+				"packages/core/src/data.ts":
+					'import { contacts } from "@x/test-data";\nexport const all = contacts;\n',
+			},
+		);
+		for (const args of [[], ["--check"]]) {
+			const { code, output } = await run(repo, args);
+			expect(code).toBe(1);
+			expect(output).toContain(
+				"@x/seaq depends on @x/test-data, which is private, so installing @x/seaq from npm will fail. Bundle @x/test-data into @x/seaq and move it to devDependencies, or publish it.",
+			);
+		}
+
+		// Bundled: listed in devDependencies, it stays there.
+		repo.write({
+			"packages/core/package.json": {
+				...repo.readJson<object>("packages/core/package.json"),
+				devDependencies: { "@x/test-data": "workspace:*" },
+			},
+		});
+		expect((await run(repo, [])).code).toBe(0);
+		expect(
+			repo.readJson<Record<string, unknown>>("packages/core/package.json")
+				.dependencies,
+		).toBeUndefined();
+	});
+
 	test("--check fails when the solution tsconfig is missing a project", async () => {
-		const repo = seaqLike();
+		const repo = libraryRepo();
 		await run(repo, []);
 		repo.write({
 			"tsconfig.json":
@@ -644,14 +788,14 @@ describe("published libraries", () => {
 	});
 
 	test("health doesn't count a test-only dependency as a diamond", async () => {
-		const repo = seaqLike();
+		const repo = libraryRepo();
 		await run(repo, []);
 		const { output } = await run(repo, ["health"]);
 		expect(output).toContain("✓ No diamond dependencies");
 	});
 
 	test("detect-unused-exports leaves a published package's public API alone", async () => {
-		const repo = seaqLike();
+		const repo = libraryRepo();
 		const { code, output } = await run(repo, ["detect-unused-exports"]);
 		expect(code).toBe(0);
 		expect(output).toContain(
@@ -661,12 +805,13 @@ describe("published libraries", () => {
 	});
 
 	test.skipIf(process.platform === "win32")(
-		"formatCommand runs on the files sync changed",
+		"formatCommand runs on the files sync changed, and sync says so",
 		async () => {
-			const repo = seaqLike({
+			const repo = libraryRepo({
 				formatCommand: 'printf "%s\\n" > formatted.txt',
 			});
-			expect((await run(repo, [])).code).toBe(0);
+			const { code, output } = await run(repo, []);
+			expect(code).toBe(0);
 			expect(repo.read("formatted.txt").trim().split("\n")).toEqual([
 				"apps/website/package.json",
 				"apps/website/tsconfig.json",
@@ -674,6 +819,9 @@ describe("published libraries", () => {
 				"packages/core/tsconfig.json",
 				"tsconfig.json",
 			]);
+			expect(output).toContain(
+				`→ Formatted 5 file(s) with printf "%s\\n" > formatted.txt`,
+			);
 		},
 	);
 });

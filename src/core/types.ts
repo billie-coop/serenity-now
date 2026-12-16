@@ -32,16 +32,6 @@ export type WorkspaceSubType = (typeof WORKSPACE_SUB_TYPES)[number];
 
 export type WorkspaceType = "app" | "shared-package";
 
-/**
- * Where a package's build output comes from: files under `outDir` are built
- * from the matching files under `rootDir`. Both are relative to the project
- * root.
- */
-export interface BuildDirs {
-	outDir: string;
-	rootDir: string;
-}
-
 export interface WorkspaceTypeConfig {
 	type: WorkspaceType;
 	subType?: WorkspaceSubType;
@@ -49,10 +39,11 @@ export interface WorkspaceTypeConfig {
 	packageJsonTemplate?: JsonObject;
 	tsconfigTemplate?: JsonObject;
 	requiresTsconfig: boolean;
-	/** Published to npm: its exports are its public API. */
+	/**
+	 * Published to npm: its exports are its public API, and each names its
+	 * source with the source condition.
+	 */
 	published: boolean;
-	/** Build output that isn't a tsconfig outDir (e.g. vp pack's dist/). */
-	build?: BuildDirs;
 }
 
 /** Fully validated configuration. Optional settings are normalized to their defaults. */
@@ -76,6 +67,11 @@ export interface SyncConfig {
 	formatCommand?: string;
 	/** The command named in --check's hint. */
 	syncCommand: string;
+	/**
+	 * The export condition that names a package's source file beside each
+	 * export, and that tsconfig `customConditions` must include.
+	 */
+	sourceCondition: string;
 }
 
 export interface PackageJson {
@@ -140,6 +136,8 @@ export interface WorkspaceImport {
 	bindings: ImportedBindings;
 	/** The importing file matches `testPatterns`. */
 	inTestFile: boolean;
+	/** Absolute path of the tsconfig file that includes the importing file. */
+	configPath: string;
 }
 
 export type ProjectScan =
@@ -181,6 +179,13 @@ export interface SourceAnalysis {
 	subpaths: Record<string, SubpathExport[]>;
 	/** Whether each project's tsconfig.json sets `composite` (required to be referenced). */
 	composite: Record<string, boolean>;
+	/**
+	 * Packages whose exports name their source with the source condition:
+	 * TypeScript resolves them through `customConditions`, not `paths`.
+	 */
+	conditionPackages: Record<string, boolean>;
+	/** Each loaded tsconfig's `customConditions` (after `extends`), by absolute path. */
+	customConditions: Record<string, string[]>;
 	/** Exports of each shared package's entry point (only when requested). */
 	exports?: Record<string, ExportRecord[]>;
 }
@@ -193,6 +198,8 @@ export interface ResolvedDependency {
 	entryPoint: string;
 	/** The dependency's other subpath exports. */
 	subpaths: SubpathExport[];
+	/** TypeScript finds its source through the source condition, so it gets no `paths`. */
+	viaCondition: boolean;
 	reason: "import" | "default";
 	sourceFiles: string[];
 	/** Imported only from test files. */
@@ -206,6 +213,8 @@ export interface ResolvedProject {
 	dependencies: Record<string, ResolvedDependency>;
 	/** Workspace packages imported only through ignored specifiers: their entries are left alone. */
 	ignored: string[];
+	/** Its tsconfig.json's `customConditions` (after `extends`), if it has one. */
+	customConditions?: string[];
 }
 
 export interface Cycle {

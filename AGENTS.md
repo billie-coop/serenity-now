@@ -90,7 +90,10 @@ This is a monorepo tool focused on:
 - A package's entry point is what package.json declares (`exports` ".",
   then `types`, then `main`/`module`). No `src/index.ts` convention fallback.
 - Build output inside a tsconfig `outDir` maps back to `rootDir`; that's
-  explicit config, not a guess
+  explicit config, not a guess. A bundler's output isn't mapped (entries get
+  renamed): a published package names each export's source with the source
+  condition (`@billie-coop/source` by default) as its first condition, and
+  importers get it in tsconfig `customConditions` instead of `paths`
 
 ### Safety
 

@@ -34,6 +34,7 @@ export function makeConfig(overrides: Partial<SyncConfig> = {}): SyncConfig {
 		excludePatterns: [],
 		testPatterns: ["**/*.test.*", "test/**"],
 		syncCommand: "serenity-now",
+		sourceCondition: "@billie-coop/source",
 		...overrides,
 	};
 }
@@ -86,6 +87,8 @@ export function makeImport(
 		isTypeOnly: false,
 		bindings,
 		inTestFile: false,
+		// makeAnalysis sets it to the importing project's tsconfig.json.
+		configPath: "",
 		...overrides,
 	};
 }
@@ -103,19 +106,24 @@ export function makeAnalysis(
 		entryPoints?: Record<string, EntryPointResolution>;
 		subpaths?: SourceAnalysis["subpaths"];
 		composite?: Record<string, boolean>;
+		conditionPackages?: Record<string, boolean>;
+		customConditions?: Record<string, string[]>;
 		exports?: SourceAnalysis["exports"];
 	} = {},
 ): SourceAnalysis {
 	const projects: Record<string, ProjectScan> = {};
 	const entryPoints: Record<string, EntryPointResolution> = {};
 	const composite: Record<string, boolean> = {};
-	for (const id of Object.keys(inventory.projects)) {
+	for (const [id, project] of Object.entries(inventory.projects)) {
 		composite[id] = true;
+		const configPath = project.tsconfigPath ?? "";
 		projects[id] = {
 			status: "scanned",
 			fileCount: 1,
 			imports: (imports[id] ?? []).map((imp) =>
-				typeof imp === "string" ? makeImport(imp) : imp,
+				typeof imp === "string"
+					? makeImport(imp, { configPath })
+					: { ...imp, configPath: imp.configPath || configPath },
 			),
 			ignoredDependencies: [],
 		};
@@ -126,6 +134,8 @@ export function makeAnalysis(
 		entryPoints: { ...entryPoints, ...overrides.entryPoints },
 		subpaths: { ...overrides.subpaths },
 		composite: { ...composite, ...overrides.composite },
+		conditionPackages: { ...overrides.conditionPackages },
+		customConditions: { ...overrides.customConditions },
 		...(overrides.exports ? { exports: overrides.exports } : {}),
 	};
 }
@@ -147,6 +157,7 @@ export function makeResolvedProject(
 					dependency: dep,
 					entryPoint: "src/index.ts",
 					subpaths: [],
+					viaCondition: false,
 					reason: "import",
 					sourceFiles: ["src/index.ts"],
 					devOnly: false,

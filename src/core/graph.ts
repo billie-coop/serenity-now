@@ -17,7 +17,11 @@ import type {
  * Fails with a ConfigurationError when a configured default dependency isn't a
  * workspace package, or a dependency can't be referenced: its entry point
  * can't be resolved, or its tsconfig.json isn't composite (project
- * references require it).
+ * references require it). Also fails when a nested tsconfig (which sync
+ * doesn't write) includes a file importing a package resolved through the
+ * source condition, but its `customConditions` doesn't include it, or when a
+ * published package's runtime dependencies include a private workspace
+ * package, which npm users couldn't install.
  */
 export const resolveGraph = Effect.fnUntraced(function* (
 	inventory: ProjectInventory,
@@ -37,6 +41,7 @@ export const resolveGraph = Effect.fnUntraced(function* (
 
 	const projects: Record<string, ResolvedProject> = {};
 	const unreferenceable = new Map<string, string>();
+	const missingConditions = new Set<string>();
 
 	for (const [projectId, project] of Object.entries(inventory.projects)) {
 		const scan = analysis.projects[projectId];
@@ -90,6 +95,7 @@ export const resolveGraph = Effect.fnUntraced(function* (
 				dependency,
 				entryPoint: entry.path,
 				subpaths: analysis.subpaths[depId] ?? [],
+				viaCondition: analysis.conditionPackages[depId] === true,
 				reason,
 				sourceFiles: from ? [from.sourceFile] : [],
 				devOnly: from?.inTestFile ?? false,
@@ -98,22 +104,43 @@ export const resolveGraph = Effect.fnUntraced(function* (
 
 		for (const imp of scan.imports) {
 			addDependency(imp.dependencyId, "import", imp);
+			if (
+				dependencies[imp.dependencyId]?.viaCondition &&
+				imp.configPath !== project.tsconfigPath &&
+				!analysis.customConditions[imp.configPath]?.includes(
+					config.sourceCondition,
+				)
+			) {
+				missingConditions.add(imp.configPath);
+			}
 		}
 		for (const depId of config.defaultDependencies) {
 			addDependency(depId, "default");
 		}
 
+		const customConditions = project.tsconfigPath
+			? analysis.customConditions[project.tsconfigPath]
+			: undefined;
 		projects[projectId] = {
 			project,
 			scanned: true,
 			dependencies,
 			ignored: scan.ignoredDependencies.filter((id) => !dependencies[id]),
+			...(customConditions ? { customConditions } : {}),
 		};
 	}
 
 	yield* failIfProblems(
 		"Cannot reference these workspace dependencies",
 		[...unreferenceable].map(([id, reason]) => `${id}: ${reason}`),
+	);
+	yield* failIfProblems(
+		"Published packages can't depend on private workspace packages",
+		privateDependencies(projects),
+	);
+	yield* failIfProblems(
+		`These tsconfig files import packages that name their source with the "${config.sourceCondition}" condition, but their compilerOptions.customConditions doesn't include it. serenity-now only writes a project's tsconfig.json, so add it to them (or to a file they extend)`,
+		[...missingConditions].sort(),
 	);
 
 	return {
@@ -122,6 +149,38 @@ export const resolveGraph = Effect.fnUntraced(function* (
 		diamonds: detectDiamonds(projects, config),
 	};
 });
+
+/**
+ * A published package's runtime workspace dependencies that are private: they
+ * go in its `dependencies`, which npm users couldn't install. One the package
+ * lists in `devDependencies` (bundled) or `peerDependencies` stays out of
+ * `dependencies`, so it isn't reported here.
+ */
+function privateDependencies(
+	projects: Record<string, ResolvedProject>,
+): string[] {
+	const problems: string[] = [];
+	for (const { project, dependencies } of Object.values(projects)) {
+		if (!project.workspaceConfig.published) continue;
+		const listed = {
+			...project.packageJson.devDependencies,
+			...project.packageJson.peerDependencies,
+		};
+		for (const dep of Object.values(dependencies)) {
+			if (
+				dep.devOnly ||
+				!dep.dependency.isPrivate ||
+				dep.dependency.id in listed
+			) {
+				continue;
+			}
+			problems.push(
+				`${project.id} depends on ${dep.dependency.id}, which is private, so installing ${project.id} from npm will fail. Bundle ${dep.dependency.id} into ${project.id} and move it to devDependencies, or publish it.`,
+			);
+		}
+	}
+	return problems.sort();
+}
 
 function detectCycles(projects: Record<string, ResolvedProject>): Cycle[] {
 	const visited = new Set<string>();

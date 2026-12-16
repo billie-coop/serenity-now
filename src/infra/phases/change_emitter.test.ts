@@ -115,7 +115,7 @@ describe("change emitter", () => {
 				],
 			},
 		]);
-		expect(logger.messages.info).toEqual(["→ Updated 2 file(s)"]);
+		expect(logger.messages.info).toEqual([]);
 	});
 
 	it("leaves files untouched on a dry run but still reports the changes", async () => {
@@ -128,7 +128,7 @@ describe("change emitter", () => {
 			WEB_PKG,
 			WEB_TSCONFIG,
 		]);
-		expect(logger.messages.info).toEqual(["→ 2 file(s) need updating"]);
+		expect(logger.messages.info).toEqual([]);
 	});
 
 	it("skips projects whose sources weren't scanned", async () => {
@@ -154,7 +154,7 @@ describe("change emitter", () => {
 
 		expect(fs.files).toEqual(original);
 		expect(result.fileChanges).toEqual([]);
-		expect(logger.messages.info).toEqual(["→ All files are in sync"]);
+		expect(logger.messages.info).toEqual([]);
 	});
 
 	it("doesn't touch tsconfig.json for projects without one", async () => {
@@ -261,6 +261,7 @@ describe("change emitter", () => {
 			fs: MemoryFs,
 			commands: ReturnType<typeof createRecordingCommandRunner>,
 			dryRun = false,
+			logger = createCapturingLogger(),
 		) =>
 			runWith(
 				emitChanges(
@@ -269,12 +270,16 @@ describe("change emitter", () => {
 					makeConfig({ formatCommand: "vp fmt" }),
 					{ rootDir: ROOT, dryRun },
 				),
-				{ fs, commands },
+				{ fs, commands, logger },
 			);
 
-		it("runs on the files sync changed, relative to the root", async () => {
+		it("runs on the files sync changed, relative to the root, and says so", async () => {
 			const commands = createRecordingCommandRunner();
-			await sync(createMemoryFs(files()), commands);
+			const logger = createCapturingLogger();
+			await sync(createMemoryFs(files()), commands, false, logger);
+			expect(logger.messages.info).toEqual([
+				"→ Formatted 2 file(s) with vp fmt",
+			]);
 			expect(commands.calls).toEqual([
 				{
 					command: "vp fmt",

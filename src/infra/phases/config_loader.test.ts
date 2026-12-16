@@ -36,6 +36,7 @@ describe("validateConfig", () => {
 			testPatterns: DEFAULT_TEST_PATTERNS,
 			solutionTsconfig: { path: "tsconfig.json", required: false },
 			syncCommand: "serenity-now",
+			sourceCondition: "@billie-coop/source",
 		});
 	});
 
@@ -51,7 +52,6 @@ describe("validateConfig", () => {
 					tsconfigTemplate: { extends: "../../tsconfig.base.json" },
 					requiresTsconfig: false,
 					published: true,
-					build: { outDir: "dist", rootDir: "src" },
 				},
 			},
 			workspaceDependencyVersion: "*",
@@ -64,6 +64,7 @@ describe("validateConfig", () => {
 			solutionTsconfig: "tsconfig.solution.json",
 			formatCommand: "vp fmt",
 			syncCommand: "bun run sync",
+			sourceCondition: "@acme/source",
 		});
 		expect(problems).toEqual([]);
 		expect(config?.workspaceTypes["packages/*"]).toEqual({
@@ -74,7 +75,6 @@ describe("validateConfig", () => {
 			tsconfigTemplate: { extends: "../../tsconfig.base.json" },
 			requiresTsconfig: false,
 			published: true,
-			build: { outDir: "dist", rootDir: "src" },
 		});
 		expect(config?.workspaceDependencyVersion).toBe("*");
 		expect(config?.defaultDependencies).toEqual(["@acme/logger"]);
@@ -89,6 +89,7 @@ describe("validateConfig", () => {
 		});
 		expect(config?.formatCommand).toBe("vp fmt");
 		expect(config?.syncCommand).toBe("bun run sync");
+		expect(config?.sourceCondition).toBe("@acme/source");
 	});
 
 	it("turns off the solution tsconfig with false", () => {
@@ -103,21 +104,21 @@ describe("validateConfig", () => {
 					"apps/*": {
 						type: "app",
 						published: "yes",
-						build: { outDir: "dist" },
 					},
 				},
 				testPatterns: "x",
 				solutionTsconfig: true,
 				formatCommand: 1,
 				syncCommand: [],
+				sourceCondition: "",
 			}),
 		).toEqual([
 			'"workspaceTypes["apps/*"].published" must be a boolean',
-			'"workspaceTypes["apps/*"].build.rootDir" is required',
 			'"testPatterns" must be an array of strings',
 			'"solutionTsconfig" must be a path or false',
 			'"formatCommand" must be a string',
 			'"syncCommand" must be a string',
+			'"sourceCondition" must be a non-empty string',
 		]);
 	});
 
@@ -161,6 +162,18 @@ describe("validateConfig", () => {
 		expect(problems[1]).toContain(
 			'top-level "enforceNamePrefix" was removed; set it per entry in "workspaceTypes"',
 		);
+		expect(
+			problemsOf({
+				workspaceTypes: {
+					"packages/*": {
+						type: "shared-package",
+						build: { outDir: "dist", rootDir: "src" },
+					},
+				},
+			}),
+		).toEqual([
+			'workspaceTypes["packages/*"]: "build" was removed; name the source of each export in package.json with the source condition (see "sourceCondition")',
+		]);
 	});
 
 	it("rejects wrongly typed top-level fields", () => {
@@ -283,7 +296,8 @@ describe("loadConfig", () => {
 		const logger = createCapturingLogger();
 		const config = await runWith(loadConfig({ rootDir: root }), { fs, logger });
 		expect(config.workspaceTypes["apps/*"]?.type).toBe("app");
-		expect(logger.messages.info).toEqual([
+		expect(logger.messages.info).toEqual([]);
+		expect(logger.messages.debug).toEqual([
 			`Loading config from ${defaultPath}`,
 		]);
 	});

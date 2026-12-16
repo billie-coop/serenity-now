@@ -152,7 +152,7 @@ export const discoverWorkspace = Effect.fnUntraced(function* (
 	}
 
 	yield* failIfProblems("Workspace configuration problems", problems);
-	yield* logger.info(`→ Found ${Object.keys(projects).length} projects`);
+	yield* logger.debug(`→ Found ${Object.keys(projects).length} projects`);
 	return { projects };
 });
 

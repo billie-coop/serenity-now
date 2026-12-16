@@ -53,37 +53,30 @@ function sync(repo: TempRepo, logger: CapturingLogger, dryRun: boolean) {
 }
 
 describe("analyzeWorkspace and syncFiles", () => {
-	it("run the phases in order and report the graph", async () => {
+	it("sync the files, reporting the graph in one line", async () => {
 		const repo = webImportingUi();
 		const logger = createCapturingLogger();
 
 		const result = await sync(repo, logger, false);
 
-		expect(logger.messages.phase).toEqual([
-			"Loading Configuration",
-			"Discovering Workspace",
-			"Analyzing Sources",
-			"Resolving Dependency Graph",
-			"Updating Files",
+		expect(logger.messages.phase).toEqual([]);
+		expect(logger.messages.info).toEqual([
+			"→ 2 projects, 2 files, 1 workspace dependencies",
 		]);
-		expect(logger.messages.info).toContain(
-			"→ 2 projects, 1 workspace dependencies",
-		);
 		expect(result.fileChanges.map((c) => c.projectId)).toContain("web");
 		expect(repo.readJson("apps/web/package.json").dependencies).toEqual({
 			"@x/ui": "workspace:*",
 		});
 	});
 
-	it("name the last phase for a dry run and write nothing", async () => {
+	it("write nothing for a dry run, but report the changes", async () => {
 		const repo = webImportingUi();
 		const before = repo.read("apps/web/package.json");
 		const logger = createCapturingLogger();
 
-		await sync(repo, logger, true);
+		const result = await sync(repo, logger, true);
 
-		expect(logger.messages.phase).toContain("Checking Files");
-		expect(logger.messages.phase).not.toContain("Updating Files");
+		expect(result.fileChanges.map((c) => c.projectId)).toContain("web");
 		expect(repo.read("apps/web/package.json")).toBe(before);
 	});
 });

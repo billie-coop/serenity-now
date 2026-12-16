@@ -69,7 +69,14 @@ export const emitChanges = Effect.fnUntraced(function* (
 		if (tsconfigPath) {
 			const tsChange = yield* syncFile(
 				tsconfigPath,
-				(doc) => planTsconfig(resolved, doc, tsconfigPath, inventory),
+				(doc) =>
+					planTsconfig(
+						resolved,
+						doc,
+						tsconfigPath,
+						inventory,
+						config.sourceCondition,
+					),
 				options.dryRun ?? false,
 			);
 			if (tsChange) result.fileChanges.push({ projectId, ...tsChange });
@@ -97,23 +104,14 @@ export const emitChanges = Effect.fnUntraced(function* (
 
 	if (!options.dryRun && config.formatCommand && result.fileChanges.length) {
 		const runner = yield* CommandRunner;
-		yield* runner.run(
-			config.formatCommand,
-			result.fileChanges.map((c) =>
-				relative(options.rootDir, c.filePath).replaceAll("\\", "/"),
-			),
-			options.rootDir,
+		const files = result.fileChanges.map((c) =>
+			relative(options.rootDir, c.filePath).replaceAll("\\", "/"),
+		);
+		yield* runner.run(config.formatCommand, files, options.rootDir);
+		yield* logger.info(
+			`→ Formatted ${files.length} file(s) with ${config.formatCommand}`,
 		);
 	}
-
-	const count = result.fileChanges.length;
-	yield* logger.info(
-		count === 0
-			? "→ All files are in sync"
-			: options.dryRun
-				? `→ ${count} file(s) need updating`
-				: `→ Updated ${count} file(s)`,
-	);
 	return result;
 });
 

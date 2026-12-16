@@ -93,7 +93,9 @@ export function planPackageJson(
 
 /**
  * Plans tsconfig.json changes: template fields, `paths` for workspace
- * dependencies, and `references` to their tsconfig projects.
+ * dependencies, `customConditions` for those that name their source with the
+ * source condition (which get no `paths`), and `references` to their
+ * tsconfig projects.
  *
  * Paths and references that don't point at workspace packages are preserved,
  * and so are those of packages imported only through ignored specifiers.
@@ -103,6 +105,7 @@ export function planTsconfig(
 	current: JsonObject,
 	tsconfigPath: string,
 	inventory: ProjectInventory,
+	sourceCondition: string,
 ): FilePlan {
 	const plan = planTemplate(
 		resolved.project.workspaceConfig.tsconfigTemplate,
@@ -140,15 +143,14 @@ export function planTsconfig(
 				action: "remove",
 				description: `paths["${key}"] (not imported)`,
 			});
-		} else if (target.workspaceConfig.published) {
-			// A published package's paths are exactly what its exports offer.
+		} else if (resolved.dependencies[name]?.viaCondition) {
 			plan.edits.push({
 				path: ["compilerOptions", "paths", key],
 				value: undefined,
 			});
 			plan.changes.push({
 				action: "remove",
-				description: `paths["${key}"] (not in ${name}'s exports)`,
+				description: `paths["${key}"] (found through the "${sourceCondition}" condition)`,
 			});
 		}
 	}
@@ -163,6 +165,22 @@ export function planTsconfig(
 			action: paths[key] === undefined ? "add" : "update",
 			description: `paths["${key}"] = ${JSON.stringify(value)}`,
 		});
+	}
+
+	// customConditions: set here, or inherited through "extends"
+	if (deps.some((dep) => dep.viaCondition)) {
+		const own = compilerOptions.customConditions;
+		const conditions = Array.isArray(own)
+			? own
+			: (resolved.customConditions ?? []);
+		if (!conditions.includes(sourceCondition)) {
+			const value = [...conditions, sourceCondition];
+			plan.edits.push({ path: ["compilerOptions", "customConditions"], value });
+			plan.changes.push({
+				action: Array.isArray(own) ? "update" : "add",
+				description: `compilerOptions.customConditions = ${JSON.stringify(value)}`,
+			});
+		}
 	}
 
 	// references
@@ -270,27 +288,22 @@ export function planSolutionTsconfig(
 }
 
 /**
- * The `paths` entries for one dependency, each pointing at source files. The
- * package name maps to its entry point. A published package also gets one
- * entry per subpath its `exports` offers, and nothing more, so deep imports
- * npm users can't make don't type-check either. Any other package gets
- * `<name>/*` for its entry point's directory, plus an entry for each exact
- * (non-pattern) subpath export that `<name>/*` wouldn't find.
+ * The `paths` entries for one dependency, each pointing at source files. A
+ * package that names its source with the source condition gets none:
+ * TypeScript resolves its exports through `customConditions`. Any other
+ * package's name maps to its entry point, `<name>/*` to its entry point's
+ * directory, plus an entry for each exact (non-pattern) subpath export that
+ * `<name>/*` wouldn't find.
  */
 function pathsFor(
 	dep: ResolvedDependency,
 	tsconfigDir: string,
 ): Array<[string, string[]]> {
+	if (dep.viaCondition) return [];
 	const id = dep.dependency.id;
 	const at = (file: string) =>
 		posix(join(relative(tsconfigDir, dep.dependency.root), file));
 	const entries: Array<[string, string[]]> = [[id, [at(dep.entryPoint)]]];
-	if (dep.dependency.workspaceConfig.published) {
-		for (const { subpath, targets } of dep.subpaths) {
-			entries.push([`${id}/${subpath}`, targets.map(at)]);
-		}
-		return entries;
-	}
 	const wildcardDir = path.posix.dirname(posix(dep.entryPoint));
 	entries.push([`${id}/*`, [at(path.posix.join(wildcardDir, "*"))]]);
 	for (const { subpath, targets } of dep.subpaths) {

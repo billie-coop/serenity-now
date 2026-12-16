@@ -1,6 +1,6 @@
 import { relative } from "node:path";
 import { Effect, type Scope } from "effect";
-import type { ConfigurationError } from "../../core/errors.js";
+import { type ConfigurationError, failIfProblems } from "../../core/errors.js";
 import {
 	isBareSpecifier,
 	packageNameFromSpecifier,
@@ -16,10 +16,7 @@ import type {
 	WorkspaceImport,
 } from "../../core/types.js";
 import { createMatcher } from "../glob/patterns.js";
-import {
-	resolveSourceEntryPoint,
-	resolveSubpathExports,
-} from "../typescript/entry_point.js";
+import { resolvePackageSources } from "../typescript/entry_point.js";
 import { collectExports } from "../typescript/exports.js";
 import { collectModuleImports } from "../typescript/imports.js";
 import {
@@ -56,8 +53,11 @@ export const analyzeSources = Effect.fnUntraced(function* (
 		entryPoints: {},
 		subpaths: {},
 		composite: {},
+		conditionPackages: {},
+		customConditions: {},
 	};
 	const subpathProblems = new Map<string, string[]>();
+	const conditionProblems: string[] = [];
 
 	for (const project of Object.values(inventory.projects)) {
 		const projectSources = sources.get(project.id);
@@ -68,14 +68,32 @@ export const analyzeSources = Effect.fnUntraced(function* (
 			inventory,
 			matchers,
 		);
-		analysis.entryPoints[project.id] = resolveSourceEntryPoint(project, units);
-		const { subpaths, problems } = resolveSubpathExports(project, units);
-		analysis.subpaths[project.id] = subpaths;
-		subpathProblems.set(project.id, problems);
+		const packageSources = resolvePackageSources(
+			project,
+			units,
+			config.sourceCondition,
+		);
+		analysis.entryPoints[project.id] = packageSources.entryPoint;
+		analysis.subpaths[project.id] = packageSources.subpaths;
+		analysis.conditionPackages[project.id] = packageSources.viaCondition;
+		subpathProblems.set(project.id, packageSources.subpathProblems);
+		conditionProblems.push(
+			...packageSources.conditionProblems.map((p) => `${project.id}: ${p}`),
+		);
+		for (const unit of units) {
+			analysis.customConditions[unit.configPath] = [
+				...(unit.project.compilerOptions.customConditions ?? []),
+			];
+		}
 		analysis.composite[project.id] =
 			projectSources?.units.find((u) => u.configPath === project.tsconfigPath)
 				?.project.compilerOptions.composite === true;
 	}
+
+	yield* failIfProblems(
+		`Exports must name their source with the "${config.sourceCondition}" condition`,
+		conditionProblems,
+	);
 
 	if (options.includeExports) {
 		analysis.exports = scanExports(inventory, analysis, sources);
@@ -108,7 +126,7 @@ export const analyzeSources = Effect.fnUntraced(function* (
 	const scanned = Object.values(analysis.projects).filter(
 		(s) => s.status === "scanned",
 	);
-	yield* logger.info(
+	yield* logger.debug(
 		`→ Scanned ${scanned.reduce((n, s) => n + s.fileCount, 0)} files in ${scanned.length} projects`,
 	);
 	return analysis;
@@ -157,6 +175,7 @@ function scanProject(
 				isTypeOnly: imp.isTypeOnly,
 				bindings: imp.bindings,
 				inTestFile: isTestFile(relativeFile),
+				configPath: unit.configPath,
 			});
 		}
 	}

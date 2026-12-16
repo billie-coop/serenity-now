@@ -2,7 +2,6 @@ import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
 import type {
-	BuildDirs,
 	ProjectScan,
 	SourceAnalysis,
 	SyncConfig,
@@ -190,6 +189,7 @@ describe("source analyzer: import forms", () => {
 				isTypeOnly: false,
 				bindings: { kind: "named", names: ["x"] },
 				inTestFile: false,
+				configPath: expect.stringMatching(/\/apps\/web\/tsconfig\.json$/),
 			},
 		]);
 	});
@@ -629,14 +629,14 @@ describe("source analyzer: entry points", () => {
 		).toEqual({ status: "resolved", path: "plugin.d.ts" });
 	});
 
-	const withBuild = (build?: BuildDirs): { config: Partial<SyncConfig> } => ({
+	const PUBLISHED: { config: Partial<SyncConfig> } = {
 		config: {
 			workspaceTypes: {
+				"apps/*": { type: "app", requiresTsconfig: true, published: false },
 				"packages/lib": {
 					type: "shared-package",
 					requiresTsconfig: true,
 					published: true,
-					...(build ? { build } : {}),
 				},
 				"packages/*": {
 					type: "shared-package",
@@ -645,26 +645,103 @@ describe("source analyzer: entry points", () => {
 				},
 			},
 		},
-	});
+	};
+	const SOURCE = "@billie-coop/source";
 
-	/** exports as vp pack (tsdown) writes them for an ESM and CommonJS build. */
-	const BUNDLED_EXPORTS = {
-		".": {
-			import: { types: "./dist/index.d.ts", default: "./dist/index.js" },
-			require: { types: "./dist/index.d.cts", default: "./dist/index.cjs" },
-		},
+	/** A published package built by vp pack, whose entry `github` is src/github/index.ts. */
+	const BUNDLED: RepoFiles = {
+		...pkgFiles({
+			exports: {
+				".": { [SOURCE]: "./src/index.ts", default: "./dist/index.js" },
+				"./github": {
+					[SOURCE]: "./src/github/index.ts",
+					types: "./dist/github.d.ts",
+					default: "./dist/github.js",
+				},
+				"./utils/*": {
+					[SOURCE]: "./src/utils/*.ts",
+					default: "./dist/utils/*.js",
+				},
+				"./internal/*": null,
+			},
+		}),
+		"packages/lib/src/index.ts": "export const a = 1;",
+		"packages/lib/src/github/index.ts": "export const g = 1;",
+		"packages/lib/src/utils/math.ts": "export const m = 1;",
 	};
 
-	test('"build" maps bundled output that isn\'t a tsconfig outDir back to source', async () => {
-		const analysis = await analyze(
+	test("a published package's sources come from the source condition", async () => {
+		const analysis = await analyze(BUNDLED, PUBLISHED);
+		expect(analysis.conditionPackages["@x/lib"]).toBe(true);
+		expect(analysis.entryPoints["@x/lib"]).toEqual({
+			status: "resolved",
+			path: "src/index.ts",
+		});
+		expect(analysis.subpaths["@x/lib"]).toEqual([
+			{ subpath: "github", targets: ["src/github/index.ts"] },
+			{ subpath: "utils/*", targets: ["src/utils/*.ts"] },
+		]);
+	});
+
+	test("an unpublished package that uses the source condition is resolved through it", async () => {
+		const analysis = await analyze(BUNDLED);
+		expect(analysis.conditionPackages["@x/lib"]).toBe(true);
+		expect(analysis.entryPoints["@x/lib"]).toEqual({
+			status: "resolved",
+			path: "src/index.ts",
+		});
+	});
+
+	test("a published package's exports must each name an existing source first", async () => {
+		const error = await analyze(
 			{
-				...pkgFiles(
-					{ exports: BUNDLED_EXPORTS, main: "./dist/index.cjs" },
-					{ compilerOptions: { outDir: "../../.tsc-out/lib", rootDir: "." } },
-				),
+				...pkgFiles({
+					exports: {
+						".": { [SOURCE]: "./src/index.ts", default: "./dist/index.js" },
+						"./plain": "./dist/plain.js",
+						"./late": { types: "./dist/late.d.ts", [SOURCE]: "./src/view.tsx" },
+						"./gone": { [SOURCE]: "./src/gone.ts", default: "./dist/gone.js" },
+						"./none/*": { [SOURCE]: "./src/none/*.ts" },
+					},
+				}),
+				"packages/lib/src/index.ts": "export const a = 1;",
+				"packages/lib/src/view.tsx": "export const v = 1;",
+			},
+			PUBLISHED,
+		).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(ConfigurationError);
+		expect((error as ConfigurationError).problems).toEqual([
+			`@x/lib: exports["./plain"] has no "${SOURCE}" condition naming its source`,
+			`@x/lib: exports["./late"]: "${SOURCE}" must be the first condition, or TypeScript picks "types" before it`,
+			`@x/lib: exports["./gone"]["${SOURCE}"] points to ./src/gone.ts, which does not exist`,
+			`@x/lib: exports["./none/*"]["${SOURCE}"] points to ./src/none/*.ts, which matches no file`,
+		]);
+	});
+
+	test('a published package without "exports" fails', async () => {
+		const error = await analyze(
+			{
+				...pkgFiles({ types: "./dist/index.d.ts" }),
 				"packages/lib/src/index.ts": "export const a = 1;",
 			},
-			withBuild({ outDir: "dist", rootDir: "src" }),
+			PUBLISHED,
+		).catch((e: unknown) => e);
+		expect((error as ConfigurationError).problems).toEqual([
+			`@x/lib: package.json declares no "exports"; a published package names the source of each export with the "${SOURCE}" condition`,
+		]);
+	});
+
+	test("the condition name is configurable", async () => {
+		const analysis = await analyze(
+			{
+				...pkgFiles({
+					exports: {
+						".": { "@me/src": "./src/index.ts", default: "./dist/index.js" },
+					},
+				}),
+				"packages/lib/src/index.ts": "export const a = 1;",
+			},
+			{ config: { ...PUBLISHED.config, sourceCondition: "@me/src" } },
 		);
 		expect(analysis.entryPoints["@x/lib"]).toEqual({
 			status: "resolved",
@@ -672,40 +749,58 @@ describe("source analyzer: entry points", () => {
 		});
 	});
 
-	test('bundled output without "build" is unresolved, with a hint', async () => {
-		const analysis = await analyze(
-			{
-				...pkgFiles({ exports: BUNDLED_EXPORTS }),
-				"packages/lib/src/index.ts": "export const a = 1;",
+	test("records each tsconfig's customConditions, through extends, and each import's tsconfig", async () => {
+		const repoFiles = {
+			...BUNDLED,
+			"tsconfig.options.json": {
+				compilerOptions: { customConditions: [SOURCE] },
 			},
-			withBuild(),
-		);
+			...app('import { g } from "@x/lib/github";\nexport { g };\n'),
+			"apps/web/tsconfig.json": { extends: "../../tsconfig.options.json" },
+		};
+		const analysis = await analyze(repoFiles, PUBLISHED);
+		const imports = importsOf(analysis, "web");
+		expect(imports.map((i) => i.configPath)).toEqual([
+			expect.stringMatching(/apps\/web\/tsconfig\.json$/),
+		]);
+		const configPath = imports[0]?.configPath as string;
+		expect(analysis.customConditions[configPath]).toEqual([SOURCE]);
+	});
+
+	test("bundled output without the source condition is unresolved, with a hint", async () => {
+		const analysis = await analyze({
+			...pkgFiles({
+				exports: {
+					".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+				},
+			}),
+			"packages/lib/src/index.ts": "export const a = 1;",
+		});
 		expect(analysis.entryPoints["@x/lib"]).toEqual({
 			status: "unresolved",
-			reason:
-				'"exports" points to ./dist/index.d.ts, which does not exist; if it\'s build output, set "build" on the package\'s workspace type',
+			reason: `"exports" points to ./dist/index.d.ts, which does not exist; if it's build output, name its source with the "${SOURCE}" export condition`,
 		});
 	});
 
 	test("subpath exports map to their sources; null ones are left out", async () => {
-		const analysis = await analyze(
-			{
-				...pkgFiles({
-					exports: {
-						".": { types: "./dist/index.d.ts" },
-						"./view": { types: "./dist/view.d.ts" },
-						"./books.json": "./data/books.json",
-						"./utils/*": { types: "./dist/utils/*.d.ts" },
-						"./internal/*": null,
-						"./src/*": "./src/*",
-					},
-				}),
-				"packages/lib/src/index.ts": "export const a = 1;",
-				"packages/lib/src/view.tsx": "export const v = 1;",
-				"packages/lib/data/books.json": "[]",
+		const analysis = await analyze({
+			...pkgFiles({
+				exports: {
+					".": { types: "./dist/index.d.ts" },
+					"./view": { types: "./dist/view.d.ts" },
+					"./books.json": "./data/books.json",
+					"./utils/*": { types: "./dist/utils/*.d.ts" },
+					"./internal/*": null,
+					"./src/*": "./src/*",
+				},
+			}),
+			"packages/lib/src/index.ts": "export const a = 1;",
+			"packages/lib/src/view.tsx": "export const v = 1;",
+			"packages/lib/data/books.json": "[]",
+			"packages/lib/tsconfig.json": {
+				compilerOptions: { outDir: "dist", rootDir: "src" },
 			},
-			withBuild({ outDir: "dist", rootDir: "src" }),
-		);
+		});
 		expect(analysis.subpaths["@x/lib"]).toEqual([
 			{ subpath: "view", targets: ["src/view.tsx"] },
 			{ subpath: "books.json", targets: ["data/books.json"] },
@@ -732,7 +827,7 @@ describe("source analyzer: entry points", () => {
 			{ logger },
 		);
 		expect(logger.messages.warn).toEqual([
-			'@x/lib: exports["./gone"] points to ./dist/gone.js, which does not exist; if it\'s build output, set "build" on the package\'s workspace type; no path is written for it',
+			'@x/lib: exports["./gone"] points to ./dist/gone.js, which does not exist; if it\'s build output, name its source with the "@billie-coop/source" export condition; no path is written for it',
 		]);
 	});
 
