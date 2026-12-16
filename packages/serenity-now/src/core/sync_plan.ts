@@ -299,7 +299,7 @@ function pathsFor(
 	dep: ResolvedDependency,
 	tsconfigDir: string,
 ): Array<[string, string[]]> {
-	if (dep.viaCondition) return [];
+	if (dep.viaCondition || dep.entryPoint === undefined) return [];
 	const id = dep.dependency.id;
 	const at = (file: string) =>
 		posix(join(relative(tsconfigDir, dep.dependency.root), file));

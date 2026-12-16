@@ -11,7 +11,8 @@ export default defineConfig({
 		},
 	},
 	pack: {
-		entry: ["src/index.ts", "src/cli.ts"],
+		// The docs site imports ./docs; serenity-now has no JavaScript API.
+		entry: { cli: "src/cli.ts", docs: "src/docs/content.ts" },
 		dts: true,
 		fixedExtension: false,
 	},

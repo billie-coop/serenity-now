@@ -1,6 +1,6 @@
 import { Marked } from "marked";
 import { useEffect, useRef, useState } from "react";
-import readme from "../../../../packages/serenity-now/README.md?raw";
+import readme from "@billie-coop/serenity-now/README.md?raw";
 
 interface TocEntry {
 	id: string;

@@ -126,9 +126,13 @@ function usesCondition(
 /**
  * Reads the source of every export from the source condition, which must be
  * each export's first condition (TypeScript takes the first condition it
- * knows, in order, so one after "types" would never be used) and point at a
- * file that exists (or, for a `*` pattern, at least one). Exports set to
- * `null` are skipped.
+ * knows, in order, so one after "types" would never be used). Its value is a
+ * path or an object of conditions (`{ "types": …, "default": … }`). Each
+ * TypeScript source it names must exist (for a `*` pattern, match at least
+ * one file); other files (declarations, JavaScript, data) may be built, so
+ * aren't checked. An export whose targets are all non-code files (a README,
+ * JSON) needs no condition: it's the same file in the repo and on npm.
+ * Exports set to `null` are skipped.
  */
 function resolveConditionSources(
 	project: ProjectInfo,
@@ -166,9 +170,11 @@ function resolveConditionSources(
 		const keys = isJsonObject(value) ? Object.keys(value) : [];
 		const source = isJsonObject(value) ? value[condition] : undefined;
 		if (source === undefined) {
-			result.conditionProblems.push(
-				`${field} has no "${condition}" condition naming its source`,
-			);
+			if (!exportTargets(value).every(isNonCode)) {
+				result.conditionProblems.push(
+					`${field} has no "${condition}" condition naming its source`,
+				);
+			}
 			continue;
 		}
 		if (keys[0] !== condition) {
@@ -177,22 +183,31 @@ function resolveConditionSources(
 			);
 			continue;
 		}
-		if (typeof source !== "string") {
+		const sourcePath = pickExport(source);
+		if (sourcePath === undefined) {
 			result.conditionProblems.push(
-				`${field}["${condition}"] must be a path to the source file`,
+				`${field}["${condition}"] must be a path to the source file, or an object of conditions`,
 			);
 			continue;
 		}
-		const target = resolve(project.root, source);
-		const exists = key.includes("*")
-			? source.includes("*") && patternMatchesFile(project.root, source)
-			: existsSync(target) && statSync(target).isFile();
-		if (!exists) {
+		const missing = exportTargets(source).filter(
+			(path) =>
+				isTypeScriptSource(path) &&
+				!(path.includes("*")
+					? patternMatchesFile(project.root, path)
+					: existsSync(resolve(project.root, path)) &&
+						statSync(resolve(project.root, path)).isFile()),
+		);
+		if (missing.length > 0) {
 			result.conditionProblems.push(
-				`${field}["${condition}"] points to ${source}, which ${key.includes("*") ? "matches no file" : "does not exist"}`,
+				...missing.map(
+					(path) =>
+						`${field}["${condition}"] points to ${path}, which ${path.includes("*") ? "matches no file" : "does not exist"}`,
+				),
 			);
 			continue;
 		}
+		const target = resolve(project.root, sourcePath);
 		const relativeTarget = relativePath(project, target);
 		if (key === ".") {
 			result.entryPoint = { status: "resolved", path: relativeTarget };
@@ -204,6 +219,26 @@ function resolveConditionSources(
 		}
 	}
 	return result;
+}
+
+/** Every path an export names, through nested conditions. */
+function exportTargets(value: JsonValue): string[] {
+	if (typeof value === "string") return [value];
+	if (Array.isArray(value)) return value.flatMap(exportTargets);
+	if (isJsonObject(value)) return Object.values(value).flatMap(exportTargets);
+	return [];
+}
+
+const CODE_EXTENSION = /\.(d\.)?[cm]?[jt]sx?$/;
+
+/** A README, JSON, CSS or other file that isn't JavaScript, TypeScript or a declaration. */
+function isNonCode(path: string): boolean {
+	return !CODE_EXTENSION.test(path);
+}
+
+/** A TypeScript source file (not a declaration file), which is never build output. */
+function isTypeScriptSource(path: string): boolean {
+	return /\.[cm]?tsx?$/.test(path) && !isDeclarationFile(path);
 }
 
 /** Whether a `*` export target (where `*` may span directories) matches a file. */

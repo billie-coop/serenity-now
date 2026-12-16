@@ -12,7 +12,9 @@
 		"noUnusedParameters": true,
 		"noUncheckedIndexedAccess": true,
 		"verbatimModuleSyntax": true,
-		"skipLibCheck": true
+		"skipLibCheck": true,
+		"customConditions": ["@billie-coop/source"]
 	},
-	"include": ["src"]
+	"include": ["src"],
+	"references": [{ "path": "../../packages/serenity-now" }]
 }

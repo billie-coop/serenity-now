@@ -36,7 +36,7 @@ function discoverAndAnalyze(
 	return Effect.runPromise(
 		discoverWorkspace(config, { rootDir }).pipe(
 			Effect.flatMap((inventory) =>
-				analyzeSources(inventory, config, { includeExports }),
+				analyzeSources(inventory, config, { includeExports, rootDir }),
 			),
 			Effect.provide(
 				Layer.mergeAll(

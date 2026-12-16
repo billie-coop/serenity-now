@@ -122,7 +122,7 @@ Nothing is ever removed from `devDependencies` or `peerDependencies`. Third-part
 
 ## Commands
 
-With the package installed, the command is `serenity-now`. Without installing, run `npx @billie-coop/serenity-now` instead.
+With the package installed, the command is `serenity-now`. Without installing, run `npx @billie-coop/serenity-now` instead. serenity-now is a command-line tool with no JavaScript API: the package's two exports, `./README.md` and `./docs`, are there for its docs site.
 
 ```bash
 serenity-now                         # sync package.json and tsconfig.json files
@@ -276,7 +276,7 @@ An ignored import is never added anywhere, but it still counts as a use: if a pr
 
 ### `excludePatterns`
 
-Glob patterns of source files and nested `tsconfig.json` files to skip, relative to each project's root (e.g. `"**/*.stories.tsx"`, `"fixtures/**"`). Without this option, serenity-now scans exactly the files each project's tsconfig includes. There are no hidden default exclusions; `node_modules` is the only thing always skipped.
+Glob patterns of source files and tsconfig files to skip, relative to each project's root (e.g. `"**/*.stories.tsx"`, `"fixtures/**"`, `"tsconfig.build.json"`). Without this option, serenity-now scans exactly the files each project's tsconfig includes. There are no hidden default exclusions; `node_modules` is the only thing always skipped.
 
 Excluding files can make sync remove dependencies that only those files import.
 
@@ -335,9 +335,10 @@ serenity-now loads each project's tsconfig files with the TypeScript 7 compiler:
 
 - the project's `tsconfig.json`
 - any `tsconfig.json` in a subdirectory, like a standalone `convex/tsconfig.json`
+- tsconfig files the root tsconfig ([`solutionTsconfig`](#solutiontsconfig)) references inside the project, like a sibling `tsconfig.e2e.json`
 - tsconfig files those reference inside the project, like Vite's `tsconfig.app.json`
 
-Nested tsconfig files only add sources to scan. serenity-now never writes to them, so they don't need `composite`.
+These other tsconfig files only add sources to scan. serenity-now never writes to them, so they don't need `composite`. A `tsconfig.*.json` in the project that none of them reach, by reference or `extends`, is a warning, since its files go unscanned: reference it, or list it in [`excludePatterns`](#excludepatterns) (say, a `tsconfig.build.json` only your build script uses).
 
 It then reads every file those configs include, wherever it lives (`src/`, `app/`, `pages/`), and records imports of other workspace packages. All of these count:
 
@@ -351,6 +352,17 @@ type Api = typeof import("@myorg/api");
 ```
 
 `require()` calls count too.
+
+### Relative imports into another project
+
+An import by relative path that lands in another workspace project stops the run (sync, `--check` and every other command):
+
+```text
+✗ These imports reach into another workspace project by relative path. Import the package by name instead, and export the file from its package.json if it isn't exported yet
+  - apps/website/src/docs.tsx imports "../../../packages/core/README.md?raw", a file of @myorg/core
+```
+
+serenity-now can't sync a dependency it doesn't see by name, and the import skips the package's `exports`. Import it by name instead (`@myorg/core/README.md?raw`), adding an export for the file if there isn't one: a README, JSON or other non-code file needs no [source condition](#sourcecondition). Relative imports of files outside any workspace project, like a root `docs/` folder, are fine, and so are file reads (`readFile`, `new URL(…, import.meta.url)`), which aren't imports.
 
 ### Entry points and subpaths
 
@@ -378,7 +390,7 @@ A package whose exports name their sources with the source condition (every publ
 
   Diamonds are fine for genuinely shared things like logging, config or common types; list those in `universalUtilities`. Otherwise they can point at a missing abstraction, like `app-web` going around `data-access` to reach `database-utils` directly. If `universalUtilities` keeps growing, it's worth a look at the architecture.
 
-- Shared packages that no project imports (except `published` ones, which are used outside the repo).
+- Shared packages that no project imports (except `published` ones, which are used outside the repo, and ones with a `bin`, which are used by running them).
 
 A dependency only a project's test files import (see [`testPatterns`](#testpatterns)) doesn't count toward a diamond.
 
@@ -474,7 +486,7 @@ A project that imports it gets the dependency, the condition and a reference, an
 
 What `published` does:
 
-- **Every export must name its source.** The condition comes first, since TypeScript and bundlers take the first condition they know, and it points at a file that exists (for a `*` pattern, at least one). A published package without `exports`, or an export without the condition, stops the run (sync, `--check` and every other command) with a list of what to fix. The condition is [`sourceCondition`](#sourcecondition) if you'd rather use your own name.
+- **Every code export must name its source.** The condition comes first, since TypeScript and bundlers take the first condition they know. Its value is a path or an object of conditions, like `{ "types": "./data/data.d.ts", "default": "./data/*.js" }`. A TypeScript source it names must exist (for a `*` pattern, match at least one file); a declaration, JavaScript or data file may be built, so needn't exist yet. An export of a non-code file, like `"./README.md": "./README.md"` or `"./locale/*": "./locale/*"`, needs no condition, and a package can export only subpaths, with no `"."`. A published package without `exports`, or a code export without the condition, stops the run (sync, `--check` and every other command) with a list of what to fix. The condition is [`sourceCondition`](#sourcecondition) if you'd rather use your own name.
 - **`customConditions`, not `paths`.** A project that imports the package gets the condition in its tsconfig's `compilerOptions.customConditions` (unless it already has it, say through `extends`), and no `paths` for it; any it had are removed. TypeScript then follows the package's `exports` from `node_modules` to `src/`, so `tsc --build` works on a clean checkout, and a deep import npm users couldn't make doesn't type-check in the repo either. Run your package manager's install after a sync adds a dependency, so the package is linked into `node_modules`. serenity-now never writes nested tsconfig files (like Vite's `tsconfig.app.json`), so if one of them imports the package and doesn't have the condition, the run stops and names it; set `customConditions` there or in a file it extends.
 - **Test-only imports go in `devDependencies`**, not `dependencies` (see [`testPatterns`](#testpatterns)).
 - **No private dependencies.** A published package whose code imports a `"private": true` workspace package fails the run: installing it from npm would fail, since the private one isn't there. Bundle the private package into the published one and list it in `devDependencies` (sync leaves it there), or publish it.
@@ -505,6 +517,8 @@ export default defineConfig({
 });
 ```
 
+Vite builds each file on its own, so the sources must compile that way: a type re-exported without `export type` fails the build with `MISSING_EXPORT` (see [Common issues](#common-issues)). Set `"isolatedModules": true` (or `verbatimModuleSyntax`) in the package's tsconfig to have TypeScript point those out.
+
 To run a script against source with Node (22.18 or later strips types itself) or tsx, pass `--conditions=@billie-coop/source`.
 
 Without the condition, these tools look for `dist/`; [Common issues](#common-issues) shows the errors they give.
@@ -524,6 +538,14 @@ Error: [vite+]: Rolldown failed to resolve import "@myorg/core" from "apps/web/s
 ```
 
 The first is Vitest, the second a Vite build (the wording varies with the Vite version). Bundlers resolve imports themselves and ignore tsconfig, so `customConditions` doesn't reach them: without the condition they follow `exports` to `dist/`. Add it to their resolve conditions: for Vite and Vitest, `resolve.conditions` and `ssr.resolve.conditions` (see [Vite, vp and Vitest](#vite-vp-and-vitest)); for esbuild, `conditions`; for webpack, `resolve.conditionNames`; for `bun build`, `--conditions`. Keep the tool's default conditions after it.
+
+### Vite fails with `MISSING_EXPORT` after adding the condition
+
+```text
+[MISSING_EXPORT] "Options" is not exported by "packages/core/src/types.ts".
+```
+
+The package's sources re-export a type without `export type`, which a bundler compiling one file at a time can't tell from a value. Write `export type { Options }` (TypeScript reports each one with `"isolatedModules": true`), or leave the condition out of that tool's config so it keeps using `dist/`.
 
 ### A Node or tsx script can't find `dist/`
 
@@ -558,7 +580,13 @@ A tsconfig serenity-now reads but never writes, like Vite's `tsconfig.app.json` 
   - /repo/apps/web/tsconfig.json: TS5102: Option 'baseUrl' has been removed. Please remove it from your configuration.
 ```
 
-serenity-now reads tsconfig files with TypeScript 7, which removed `baseUrl`, `moduleResolution: "node"` and a few other options. Remove `baseUrl` (`paths` are relative to the tsconfig file without it), and use `"moduleResolution": "bundler"` or `"nodenext"`.
+serenity-now reads tsconfig files with TypeScript 7, which removed `baseUrl`, `moduleResolution: "node"` (`node10`), `target: "es5"` and a few other options, and checks the whole `extends` chain, so an option in a shared base config counts too. Remove `baseUrl` (`paths` are relative to the tsconfig file without it), use `"moduleResolution": "bundler"` or `"nodenext"`, and a `target` of `es2015` or later.
+
+If your build needs an option TypeScript 7 removed (an `es5` build with TypeScript 5, say), set it in a separate tsconfig only the build uses, like `tsconfig.build.json` extending `tsconfig.json`, and list it in [`excludePatterns`](#excludepatterns).
+
+### An import reaches into another project
+
+See [Relative imports into another project](#relative-imports-into-another-project).
 
 ### A workspace package can't be referenced
 
@@ -583,8 +611,9 @@ If only tests import it, they're probably not matched by [`testPatterns`](#testp
 - Node.js 22.17 or later.
 - Workspaces declared in the root `package.json` (npm, yarn or bun). pnpm's `pnpm-workspace.yaml` isn't read.
 - Every workspace project needs a `package.json` with a `name`, and a `tsconfig.json` unless its workspace type sets `"requiresTsconfig": false`.
-- tsconfig files that TypeScript 7 accepts. serenity-now analyzes your code with TypeScript 7 (the native compiler), so options it removed, such as `baseUrl` or `moduleResolution: "node"`, are reported as errors. Your own build can stay on whatever TypeScript version you like.
+- tsconfig files that TypeScript 7 accepts. serenity-now analyzes your code with TypeScript 7 (the native compiler), so options it removed, such as `baseUrl`, `moduleResolution: "node"` or `target: "es5"`, are reported as errors. Your own build can stay on whatever TypeScript version you like.
 - Packages that other projects import must declare an entry point (`exports`, `types` or `main`), and their `tsconfig.json` must set `"composite": true`, which project references require. A published package must name its sources with the [source condition](#sourcecondition).
+- Projects import each other by package name, never by relative path.
 
 ## Design philosophy
 
@@ -608,18 +637,19 @@ The repo uses [mise](https://mise.jdx.dev) to pin Node and Bun (`mise.toml`), an
 
 ```bash
 bun install
-bun run verify         # everything CI runs: check, typecheck, test, build
+bun run verify         # everything CI runs: check, sync:check, typecheck, test, build
 bun run check          # vp check: Oxlint and Oxfmt
+bun run sync           # serenity-now from source, on this repo (sync:check to check)
 bun run typecheck      # tsc -b
 bun run test           # vitest, through vp test
-bun run build          # bundle the CLI to packages/serenity-now/dist with vp pack, and build the docs site
+bun run build          # bundle the CLI and docs export to packages/serenity-now/dist with vp pack, and build the docs site
 bun run cli --help     # run the CLI from source
 bun run dev            # run the docs site locally
 ```
 
 A pull request that changes the package adds a change file in `.charlotte/changes`, which becomes its line in the changelog: `bun run charlotte add serenity-now:patch --note "…"` (`minor`, or `none` for a change users won't notice). Releases are cut from them by [charlotte](https://github.com/billie-coop/charlotte).
 
-[`docs/architecture.md`](https://github.com/billie-coop/serenity-now/blob/main/packages/serenity-now/docs/architecture.md) maps the code. The docs site lives in [`apps/website/`](https://github.com/billie-coop/serenity-now/tree/main/apps/website) and renders this README.
+[`docs/architecture.md`](https://github.com/billie-coop/serenity-now/blob/main/packages/serenity-now/docs/architecture.md) maps the code. The docs site lives in [`apps/website/`](https://github.com/billie-coop/serenity-now/tree/main/apps/website) and renders this README, through the package's `./README.md` and `./docs` exports.
 
 ## License
 

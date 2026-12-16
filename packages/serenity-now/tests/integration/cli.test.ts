@@ -858,3 +858,192 @@ describe("ignoreImports", () => {
 		).toEqual(before);
 	});
 });
+
+describe("coupling between workspace projects", () => {
+	test("a relative import into another workspace project stops sync and --check, with the fix", async () => {
+		const repo = repoWith({
+			...UI,
+			"docs/guide.md": "# Guide\n",
+			...app(
+				"web",
+				"web",
+				[
+					'import { Button } from "../../../packages/ui/src/index";',
+					'import readme from "../../../packages/ui/README.md?raw";',
+					'import * as ui from "../../../packages/ui";',
+					'import guide from "../../../docs/guide.md?raw";',
+					'import { local } from "./local";',
+					"export { Button, readme, ui, guide, local };",
+				].join("\n"),
+			),
+			"apps/web/src/local.ts": "export const local = 1;\n",
+		});
+		const before = contents(repo, ["apps/web/package.json"]);
+
+		for (const args of [[], ["--check"]]) {
+			const { code, output } = await run(repo, args);
+			expect(code).toBe(1);
+			expect(output).toContain(
+				"These imports reach into another workspace project by relative path. Import the package by name instead, and export the file from its package.json if it isn't exported yet",
+			);
+			expect(output).toContain(
+				'apps/web/src/index.ts imports "../../../packages/ui/src/index", a file of @x/ui',
+			);
+			expect(output).toContain(
+				'apps/web/src/index.ts imports "../../../packages/ui/README.md?raw", a file of @x/ui',
+			);
+			expect(output).toContain(
+				'apps/web/src/index.ts imports "../../../packages/ui", a file of @x/ui',
+			);
+			expect(output).not.toContain("docs/guide.md");
+			expect(output).not.toContain("./local");
+		}
+		expect(contents(repo, ["apps/web/package.json"])).toEqual(before);
+	});
+
+	test("a tsconfig the root tsconfig references inside a project is scanned, and kept in the root", async () => {
+		const root =
+			'{\n\t"files": [],\n\t"references": [\n\t\t{ "path": "apps/web/tsconfig.e2e.json" },\n\t\t{ "path": "apps/web" },\n\t\t{ "path": "packages/ui" }\n\t]\n}\n';
+		const repo = repoWith({
+			...UI,
+			"tsconfig.json": root,
+			...app("web", "web", "export const web = 1;\n"),
+			"apps/web/tsconfig.json": { include: ["src"] },
+			"apps/web/tsconfig.e2e.json": { include: ["e2e"] },
+			"apps/web/e2e/app.ts":
+				'import { Button } from "@x/ui";\nexport { Button };\n',
+		});
+
+		const { code, output } = await run(repo, []);
+
+		expect(code).toBe(0);
+		expect(output).not.toContain("isn't scanned");
+		expect(repo.readJson("apps/web/package.json").dependencies).toEqual({
+			"@x/ui": "workspace:*",
+		});
+		expect(repo.read("tsconfig.json")).toBe(root);
+	});
+
+	test("a tsconfig.*.json nothing reaches is a warning; one that's extended or excluded isn't", async () => {
+		const files = {
+			...app("web", "web", "export const web = 1;\n"),
+			"apps/web/tsconfig.json": {
+				extends: "./tsconfig.base.json",
+				include: ["src"],
+			},
+			"apps/web/tsconfig.base.json": { compilerOptions: { strict: true } },
+			"apps/web/tsconfig.build.json": { include: ["src"] },
+		};
+		const warned = await run(repoWith(files), ["--check"]);
+		expect(warned.output).toContain(
+			"apps/web/tsconfig.build.json isn't scanned: neither web's tsconfig files nor the root tsconfig reference it. Reference it to scan its files, or list it in excludePatterns",
+		);
+		expect(warned.output).not.toContain("tsconfig.base.json");
+
+		const excluded = await run(
+			repoWith(files, { excludePatterns: ["tsconfig.build.json"] }),
+			["--check"],
+		);
+		expect(excluded.output).not.toContain("isn't scanned");
+	});
+
+	test("a published package can export only subpaths, and non-code or built files need no source to exist", async () => {
+		const SOURCE = "@billie-coop/source";
+		const repo = repoWith(
+			{
+				"packages/docs/package.json": {
+					name: "@x/docs",
+					exports: {
+						"./README.md": "./README.md",
+						"./locale/*": "./locale/*",
+						"./content": {
+							[SOURCE]: "./src/content.ts",
+							types: "./dist/content.d.ts",
+							default: "./dist/content.js",
+						},
+						"./data/*": {
+							[SOURCE]: {
+								types: "./data/data.d.ts",
+								default: "./data/*.js",
+							},
+							default: "./data/*.js",
+						},
+					},
+				},
+				"packages/docs/tsconfig.json": {
+					compilerOptions: { composite: true },
+					include: ["src"],
+				},
+				"packages/docs/README.md": "# Docs\n",
+				"packages/docs/src/content.ts": "export const content = 1;\n",
+				...app(
+					"web",
+					"web",
+					'import { content } from "@x/docs/content";\nimport readme from "@x/docs/README.md?raw";\nimport en from "@x/docs/data/en";\nexport { content, readme, en };\n',
+				),
+			},
+			{
+				workspaceTypes: {
+					"packages/*": { type: "shared-package", published: true },
+					"apps/*": { type: "app" },
+				},
+			},
+		);
+
+		const { code, output } = await run(repo, []);
+
+		expect(output).not.toContain("✗");
+		expect(code).toBe(0);
+		expect(repo.readJson("apps/web/package.json").dependencies).toEqual({
+			"@x/docs": "workspace:*",
+		});
+		expect(repo.readJson("apps/web/tsconfig.json")).toEqual({
+			compilerOptions: { customConditions: [SOURCE] },
+			references: [{ path: "../../packages/docs" }],
+		});
+	});
+
+	test("a code export without the source condition still stops the run", async () => {
+		const repo = repoWith(
+			{
+				...sharedPackage("packages/lib", "@x/lib", "export const a = 1;\n", {
+					exports: {
+						".": {
+							"@billie-coop/source": "./src/index.ts",
+							default: "./dist/index.js",
+						},
+						"./data/*": "./data/*.js",
+					},
+				}),
+			},
+			{
+				workspaceTypes: {
+					"packages/*": { type: "shared-package", published: true },
+					"apps/*": { type: "app" },
+				},
+			},
+		);
+		const { code, output } = await run(repo, ["--check"]);
+		expect(code).toBe(1);
+		expect(output).toContain(
+			'@x/lib: exports["./data/*"] has no "@billie-coop/source" condition naming its source',
+		);
+	});
+
+	test("a package with a bin isn't reported unused", async () => {
+		const repo = repoWith({
+			"packages/tool/package.json": { name: "@x/tool", bin: "./src/cli.ts" },
+			"packages/tool/tsconfig.json": {
+				compilerOptions: { composite: true },
+				include: ["src"],
+			},
+			"packages/tool/src/cli.ts": "console.log(1);\n",
+		});
+
+		const health = await run(repo, ["health"]);
+		expect(health.output).toContain("✓ Every shared package is used");
+
+		const unused = await run(repo, ["detect-unused-exports"]);
+		expect(unused.output).not.toContain("@x/tool");
+	});
+});

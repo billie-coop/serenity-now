@@ -8,6 +8,7 @@ coverage.lcov
 # Build outputs
 dist/
 npm/
+.tsc-out/
 *.tsbuildinfo
 
 # Logs

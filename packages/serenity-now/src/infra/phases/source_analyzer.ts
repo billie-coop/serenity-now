@@ -1,4 +1,4 @@
-import { relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { Effect, type Scope } from "effect";
 import { type ConfigurationError, failIfProblems } from "../../core/errors.js";
 import {
@@ -21,6 +21,7 @@ import { collectExports } from "../typescript/exports.js";
 import { collectModuleImports } from "../typescript/imports.js";
 import {
 	openTypeScriptSession,
+	ownerLookup,
 	type ProjectSources,
 	type TypeScriptSources,
 } from "../typescript/session.js";
@@ -28,6 +29,8 @@ import {
 export interface SourceAnalyzerOptions {
 	/** Also collect the exports of every shared package's entry point. */
 	includeExports: boolean;
+	/** The repo root, where the solution tsconfig is. Without it, the solution's references aren't followed. */
+	rootDir?: string;
 }
 
 /**
@@ -43,11 +46,16 @@ export const analyzeSources = Effect.fnUntraced(function* (
 	const sources = yield* openTypeScriptSession(
 		inventory,
 		config.excludePatterns,
+		options.rootDir && config.solutionTsconfig
+			? join(options.rootDir, config.solutionTsconfig.path)
+			: undefined,
 	);
 	const matchers: ImportMatchers = {
 		isIgnoredImport: createMatcher(config.ignoreImports),
 		isTestFile: createMatcher(config.testPatterns),
+		owner: ownerLookup(Object.values(inventory.projects)),
 	};
+	const relativeImports: string[] = [];
 	const analysis: SourceAnalysis = {
 		projects: {},
 		entryPoints: {},
@@ -67,6 +75,7 @@ export const analyzeSources = Effect.fnUntraced(function* (
 			projectSources,
 			inventory,
 			matchers,
+			relativeImports,
 		);
 		const packageSources = resolvePackageSources(
 			project,
@@ -90,6 +99,10 @@ export const analyzeSources = Effect.fnUntraced(function* (
 				?.project.compilerOptions.composite === true;
 	}
 
+	yield* failIfProblems(
+		"These imports reach into another workspace project by relative path. Import the package by name instead, and export the file from its package.json if it isn't exported yet",
+		relativeImports,
+	);
 	yield* failIfProblems(
 		`Exports must name their source with the "${config.sourceCondition}" condition`,
 		conditionProblems,
@@ -136,13 +149,16 @@ interface ImportMatchers {
 	isIgnoredImport: (specifier: string) => boolean;
 	/** Matches paths relative to the project root. */
 	isTestFile: (relativePath: string) => boolean;
+	/** The workspace project a file belongs to. */
+	owner: (file: string) => string | undefined;
 }
 
 function scanProject(
 	project: ProjectInfo,
 	sources: ProjectSources | undefined,
 	inventory: ProjectInventory,
-	{ isIgnoredImport, isTestFile }: ImportMatchers,
+	{ isIgnoredImport, isTestFile, owner }: ImportMatchers,
+	relativeImports: string[],
 ): ProjectScan {
 	if (!sources) {
 		return { status: "skipped", reason: "it has no tsconfig.json files" };
@@ -161,7 +177,17 @@ function scanProject(
 		if (!sourceFile) continue;
 		const relativeFile = relative(project.root, file).replaceAll("\\", "/");
 		for (const imp of collectModuleImports(sourceFile)) {
-			if (!isBareSpecifier(imp.specifier)) continue;
+			if (!isBareSpecifier(imp.specifier)) {
+				const target = imp.specifier.startsWith(".")
+					? owner(resolve(dirname(file), imp.specifier.replace(/\?.*$/, "")))
+					: undefined;
+				if (target !== undefined && target !== project.id) {
+					relativeImports.push(
+						`${project.relativeRoot}/${relativeFile} imports "${imp.specifier}", a file of ${target}`,
+					);
+				}
+				continue;
+			}
 			const dependencyId = packageNameFromSpecifier(imp.specifier);
 			if (!inventory.projects[dependencyId]) continue;
 			if (isIgnoredImport(imp.specifier)) {

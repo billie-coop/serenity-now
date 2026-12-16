@@ -24,7 +24,8 @@ Docs: [billie-coop.github.io/serenity-now](https://billie-coop.github.io/serenit
 ```sh
 mise install
 bun install
-bun run verify       # lint, format, typecheck, test and build: what CI runs
+bun run verify       # lint, format, sync:check, typecheck, test and build: what CI runs
+bun run sync         # serenity-now from source, on this repo
 bun run cli --help   # the CLI from source
 bun run dev          # the docs site on localhost:5418
 ```

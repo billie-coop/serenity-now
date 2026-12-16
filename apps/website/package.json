@@ -5,10 +5,11 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vp dev",
-		"build": "tsc && vp build",
+		"build": "tsc -b && vp build",
 		"preview": "vp preview"
 	},
 	"dependencies": {
+		"@billie-coop/serenity-now": "workspace:*",
 		"marked": "18.0.14",
 		"react": "19.3.0",
 		"react-dom": "19.3.0"

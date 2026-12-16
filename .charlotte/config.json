@@ -29,7 +29,7 @@
 							"--pack",
 							"bun",
 							"--imports",
-							"esm",
+							"none",
 							"--smoke",
 							"npx --no-install serenity-now --help",
 							"--provenance"
