@@ -461,7 +461,7 @@ This is what changes:
 
 ### Vite, vp and Vitest
 
-Tell Vite the condition too, so dev servers, builds and tests in the repo load source. Setting `resolve.conditions` replaces Vite's defaults, so keep them:
+Tell Vite the condition too, so dev servers, builds and tests in the repo load source: `resolve.conditions` for the browser, and `ssr.resolve.conditions` for server code and for Vitest tests that run in Node. Setting either replaces Vite's defaults, so keep them:
 
 ```typescript
 // vite.config.ts
