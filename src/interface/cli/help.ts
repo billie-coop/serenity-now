@@ -1,8 +1,7 @@
 import { DOCS } from "../../docs/content.js";
 
 export function formatHelp(): string {
-	const column = (left: string, right: string) =>
-		`  ${left.padEnd(28)}${right}`;
+	const column = (left: string, right: string) => `  ${left.padEnd(28)}${right}`;
 	const option = (opt: (typeof DOCS.options)[number]) => {
 		const value = "valueName" in opt ? ` <${opt.valueName}>` : "";
 		const short = "short" in opt ? `-${opt.short}, ` : "    ";

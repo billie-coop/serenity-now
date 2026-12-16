@@ -23,8 +23,7 @@ export const DOCS = {
 	commands: [
 		{
 			name: "sync",
-			description:
-				"Update package.json dependencies and tsconfig.json paths/references (default)",
+			description: "Update package.json dependencies and tsconfig.json paths/references (default)",
 		},
 		{
 			name: "health",
@@ -50,8 +49,7 @@ export const DOCS = {
 		{
 			name: "check",
 			type: "boolean",
-			description:
-				"Like --dry-run, but exit with code 1 if any file is out of sync (for CI)",
+			description: "Like --dry-run, but exit with code 1 if any file is out of sync (for CI)",
 		},
 		{
 			name: "force",
@@ -64,8 +62,7 @@ export const DOCS = {
 			short: "c",
 			type: "string",
 			valueName: "path",
-			description:
-				"Path to the configuration file (default: serenity-now.config.jsonc)",
+			description: "Path to the configuration file (default: serenity-now.config.jsonc)",
 		},
 		{
 			name: "verbose",

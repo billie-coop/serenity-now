@@ -23,16 +23,7 @@ const OUTPUT_TO_SOURCE: Array<[string, string[]]> = [
 	[".cjs", [".cts", ".cjs"]],
 ];
 
-const SOURCE_EXTENSIONS = [
-	".ts",
-	".tsx",
-	".mts",
-	".cts",
-	".js",
-	".jsx",
-	".mjs",
-	".cjs",
-];
+const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 
 /**
  * Finds the TypeScript source file behind a package's declared entry point.
@@ -52,8 +43,7 @@ export function resolveSourceEntryPoint(
 	if (!declared) {
 		return {
 			status: "unresolved",
-			reason:
-				'package.json declares no entry point ("exports", "types" or "main")',
+			reason: 'package.json declares no entry point ("exports", "types" or "main")',
 		};
 	}
 	if ("error" in declared) {
@@ -81,10 +71,7 @@ export function resolveSourceEntryPoint(
 		};
 	}
 
-	if (
-		!isDeclarationFile(target) &&
-		!SOURCE_EXTENSIONS.includes(extname(target))
-	) {
+	if (!isDeclarationFile(target) && !SOURCE_EXTENSIONS.includes(extname(target))) {
 		return {
 			status: "unresolved",
 			reason: `${declared.field} points to ${declared.path}, which is not a source file and is not inside any tsconfig outDir`,

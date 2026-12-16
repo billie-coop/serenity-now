@@ -1,10 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import { Effect, Result, Schema, type SchemaIssue } from "effect";
-import {
-	ConfigurationError,
-	configurationError,
-	type FileError,
-} from "../../core/errors.js";
+import { ConfigurationError, configurationError, type FileError } from "../../core/errors.js";
 import { FileSystem, Logger } from "../../core/services.js";
 import {
 	type JsonObject,
@@ -39,8 +35,7 @@ const StringArray = Schema.Array(Schema.String).annotate({
 
 const WorkspaceTypeSchema = Schema.Struct({
 	type: Schema.Literals(["app", "shared-package"]).annotate({
-		problem: ((field) =>
-			`${field} must be "app" or "shared-package"`) satisfies Problem,
+		problem: ((field) => `${field} must be "app" or "shared-package"`) satisfies Problem,
 	}),
 	subType: Schema.optionalKey(
 		Schema.Literals(WORKSPACE_SUB_TYPES).annotate({
@@ -48,9 +43,7 @@ const WorkspaceTypeSchema = Schema.Struct({
 				`${field} must be one of: ${WORKSPACE_SUB_TYPES.join(", ")}`) satisfies Problem,
 		}),
 	),
-	requiresTsconfig: Schema.optionalKey(
-		Schema.Boolean.annotate({ expected: "a boolean" }),
-	),
+	requiresTsconfig: Schema.optionalKey(Schema.Boolean.annotate({ expected: "a boolean" })),
 	// `false` explicitly opts out of a prefix.
 	enforceNamePrefix: Schema.optionalKey(
 		Schema.Union([Schema.String, Schema.Literal(false)]).annotate({
@@ -73,9 +66,7 @@ const ConfigSchema = Schema.Struct({
 				message: '"workspaceTypes" must define at least one pattern',
 			}),
 		),
-	workspaceDependencyVersion: Schema.optionalKey(
-		Schema.String.annotate({ expected: "a string" }),
-	),
+	workspaceDependencyVersion: Schema.optionalKey(Schema.String.annotate({ expected: "a string" })),
 	defaultDependencies: Schema.optionalKey(StringArray),
 	universalUtilities: Schema.optionalKey(StringArray),
 	ignoreProjects: Schema.optionalKey(StringArray),
@@ -122,8 +113,7 @@ export function validateConfig(raw: JsonValue): {
 	return {
 		config: {
 			workspaceTypes,
-			workspaceDependencyVersion:
-				value.workspaceDependencyVersion ?? "workspace:*",
+			workspaceDependencyVersion: value.workspaceDependencyVersion ?? "workspace:*",
 			defaultDependencies: [...(value.defaultDependencies ?? [])],
 			universalUtilities: [...(value.universalUtilities ?? [])],
 			ignoreProjects: [...(value.ignoreProjects ?? [])],
@@ -137,13 +127,7 @@ export function validateConfig(raw: JsonValue): {
 /** `workspaceTypes["apps/*"].type`: how problems name a field. */
 function fieldName(path: readonly PropertyKey[]): string {
 	return path
-		.map((key, i) =>
-			i === 0
-				? String(key)
-				: i === 1
-					? `["${String(key)}"]`
-					: `.${String(key)}`,
-		)
+		.map((key, i) => (i === 0 ? String(key) : i === 1 ? `["${String(key)}"]` : `.${String(key)}`))
 		.join("");
 }
 
@@ -204,11 +188,7 @@ function describeIssue(issue: SchemaIssue.Issue): string[] {
  */
 export const loadConfig = Effect.fnUntraced(function* (
 	options: RepoManagerOptions,
-): Effect.fn.Return<
-	SyncConfig,
-	ConfigurationError | FileError,
-	FileSystem | Logger
-> {
+): Effect.fn.Return<SyncConfig, ConfigurationError | FileError, FileSystem | Logger> {
 	const fs = yield* FileSystem;
 	const logger = yield* Logger;
 	let configPath: string;

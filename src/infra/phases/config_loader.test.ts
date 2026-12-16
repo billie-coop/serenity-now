@@ -171,9 +171,7 @@ describe("validateConfig", () => {
 						"apps/*": { type: "app", enforceNamePrefix: value },
 					},
 				}),
-			).toEqual([
-				'"workspaceTypes["apps/*"].enforceNamePrefix" must be a string',
-			]);
+			).toEqual(['"workspaceTypes["apps/*"].enforceNamePrefix" must be a string']);
 		}
 	});
 
@@ -181,9 +179,7 @@ describe("validateConfig", () => {
 		expect(problemsOf({ workspaceTypes: { "apps/*": {} } })).toEqual([
 			'"workspaceTypes["apps/*"].type" is required',
 		]);
-		expect(
-			problemsOf({ workspaceTypes: { "apps/*": { type: "library" } } }),
-		).toEqual([
+		expect(problemsOf({ workspaceTypes: { "apps/*": { type: "library" } } })).toEqual([
 			'workspaceTypes["apps/*"].type must be "app" or "shared-package"',
 		]);
 		expect(problemsOf({ workspaceTypes: { "apps/*": "app" } })).toEqual([
@@ -228,19 +224,16 @@ describe("loadConfig", () => {
 		const logger = createCapturingLogger();
 		const config = await runWith(loadConfig({ rootDir: root }), { fs, logger });
 		expect(config.workspaceTypes["apps/*"]?.type).toBe("app");
-		expect(logger.messages.info).toEqual([
-			`Loading config from ${defaultPath}`,
-		]);
+		expect(logger.messages.info).toEqual([`Loading config from ${defaultPath}`]);
 	});
 
 	it("resolves a relative --config path against the root", async () => {
 		const fs = createMemoryFs({
 			[`${root}/config/custom.jsonc`]: JSON.stringify(MINIMAL),
 		});
-		const config = await runWith(
-			loadConfig({ rootDir: root, configPath: "config/custom.jsonc" }),
-			{ fs },
-		);
+		const config = await runWith(loadConfig({ rootDir: root, configPath: "config/custom.jsonc" }), {
+			fs,
+		});
 		expect(Object.keys(config.workspaceTypes)).toEqual(["apps/*"]);
 	});
 
@@ -248,10 +241,9 @@ describe("loadConfig", () => {
 		const fs = createMemoryFs({
 			"/elsewhere/c.jsonc": JSON.stringify(MINIMAL),
 		});
-		const config = await runWith(
-			loadConfig({ rootDir: root, configPath: "/elsewhere/c.jsonc" }),
-			{ fs },
-		);
+		const config = await runWith(loadConfig({ rootDir: root, configPath: "/elsewhere/c.jsonc" }), {
+			fs,
+		});
 		expect(config.workspaceDependencyVersion).toBe("workspace:*");
 	});
 
@@ -267,13 +259,9 @@ describe("loadConfig", () => {
 
 	it("writes the template and stops when no config exists", async () => {
 		const fs = createMemoryFs();
-		const error = await runWith(loadConfig({ rootDir: root }), { fs }).catch(
-			(e: unknown) => e,
-		);
+		const error = await runWith(loadConfig({ rootDir: root }), { fs }).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(ConfigurationError);
-		expect((error as Error).message).toContain(
-			`Created a config template at ${defaultPath}`,
-		);
+		expect((error as Error).message).toContain(`Created a config template at ${defaultPath}`);
 		expect(fs.files[defaultPath]).toBe(CONFIG_TEMPLATE);
 	});
 
@@ -281,9 +269,9 @@ describe("loadConfig", () => {
 		const fs = createMemoryFs({
 			[defaultPath]: '{\n\t"workspaceTypes": {\n\t\t"apps/*": tru\n\t}\n}',
 		});
-		await expect(
-			runWith(loadConfig({ rootDir: root }), { fs }),
-		).rejects.toThrow(`${defaultPath}:3:13: invalid JSON`);
+		await expect(runWith(loadConfig({ rootDir: root }), { fs })).rejects.toThrow(
+			`${defaultPath}:3:13: invalid JSON`,
+		);
 	});
 
 	it("lists every validation problem in the error", async () => {
@@ -309,9 +297,6 @@ describe("CONFIG_TEMPLATE", () => {
 			Effect.runSync(parseJsonc(CONFIG_TEMPLATE, "template")),
 		);
 		expect(problems).toEqual([]);
-		expect(Object.keys(config?.workspaceTypes ?? {})).toEqual([
-			"apps/*",
-			"packages/*",
-		]);
+		expect(Object.keys(config?.workspaceTypes ?? {})).toEqual(["apps/*", "packages/*"]);
 	});
 });

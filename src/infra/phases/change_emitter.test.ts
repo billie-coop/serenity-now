@@ -44,10 +44,7 @@ function files(overrides: Record<string, string> = {}) {
 	};
 }
 
-async function emit(
-	fs: MemoryFs,
-	options: { dryRun?: boolean; scanned?: boolean } = {},
-) {
+async function emit(fs: MemoryFs, options: { dryRun?: boolean; scanned?: boolean } = {}) {
 	const graph = makeGraph(inventory, { web: ["@acme/ui"] });
 	if (options.scanned === false) {
 		(graph.projects.web as { scanned: boolean }).scanned = false;
@@ -68,8 +65,7 @@ describe("change emitter", () => {
 		const fs = createMemoryFs(
 			files({
 				[WEB_PKG]: '{\n  "name": "web", // the app\n  "private": true\n}\n',
-				[WEB_TSCONFIG]:
-					'{\n\t// strict mode\n\t"compilerOptions": {\n\t\t"strict": true\n\t}\n}\n',
+				[WEB_TSCONFIG]: '{\n\t// strict mode\n\t"compilerOptions": {\n\t\t"strict": true\n\t}\n}\n',
 			}),
 		);
 		const { result, logger } = await emit(fs);
@@ -80,9 +76,7 @@ describe("change emitter", () => {
 		const tsconfig = fs.files[WEB_TSCONFIG] as string;
 		expect(tsconfig).toContain("\t// strict mode\n");
 		expect(tsconfig).toContain('\t\t"strict": true,\n\t\t"paths": {');
-		expect(tsconfig).toContain(
-			'\t\t\t"@acme/ui": [\n\t\t\t\t"../../packages/ui/src/index.ts"',
-		);
+		expect(tsconfig).toContain('\t\t\t"@acme/ui": [\n\t\t\t\t"../../packages/ui/src/index.ts"');
 		expect(tsconfig).toContain('"path": "../../packages/ui"');
 
 		expect(result.skippedProjects).toEqual([]);
@@ -103,8 +97,7 @@ describe("change emitter", () => {
 				changes: [
 					{
 						action: "add",
-						description:
-							'paths["@acme/ui"] = ["../../packages/ui/src/index.ts"]',
+						description: 'paths["@acme/ui"] = ["../../packages/ui/src/index.ts"]',
 					},
 					{
 						action: "add",
@@ -123,10 +116,7 @@ describe("change emitter", () => {
 		const { result, logger } = await emit(fs, { dryRun: true });
 
 		expect(fs.files).toEqual(original);
-		expect(result.fileChanges.map((c) => c.filePath)).toEqual([
-			WEB_PKG,
-			WEB_TSCONFIG,
-		]);
+		expect(result.fileChanges.map((c) => c.filePath)).toEqual([WEB_PKG, WEB_TSCONFIG]);
 		expect(logger.messages.info).toEqual(["→ 2 file(s) need updating"]);
 	});
 
@@ -144,8 +134,7 @@ describe("change emitter", () => {
 
 	it("reports nothing for projects already in sync", async () => {
 		const original = files({
-			[WEB_PKG]:
-				'{\n\t"name": "web",\n\t"dependencies": { "@acme/ui": "workspace:*" }\n}\n',
+			[WEB_PKG]: '{\n\t"name": "web",\n\t"dependencies": { "@acme/ui": "workspace:*" }\n}\n',
 			[WEB_TSCONFIG]: SYNCED_WEB_TSCONFIG,
 		});
 		const fs = createMemoryFs(original);
@@ -174,16 +163,12 @@ describe("change emitter", () => {
 			}),
 			{ fs },
 		);
-		expect(result.fileChanges.map((c) => c.filePath)).toEqual([
-			`${ROOT}/apps/docs/package.json`,
-		]);
+		expect(result.fileChanges.map((c) => c.filePath)).toEqual([`${ROOT}/apps/docs/package.json`]);
 	});
 
 	it("fails on a file that isn't a JSON object", async () => {
 		const fs = createMemoryFs(files({ [WEB_PKG]: "[]" }));
-		await expect(emit(fs)).rejects.toThrow(
-			`${WEB_PKG} must contain a JSON object`,
-		);
+		await expect(emit(fs)).rejects.toThrow(`${WEB_PKG} must contain a JSON object`);
 	});
 
 	it("fails with the location of invalid JSON", async () => {

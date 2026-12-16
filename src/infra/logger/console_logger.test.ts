@@ -4,13 +4,8 @@ import { Logger } from "../../core/services.js";
 import { consoleLoggerLayer } from "./console_logger.js";
 
 /** Runs `use` with one console logger. */
-function withLogger<A>(
-	use: (logger: Logger["Service"]) => Effect.Effect<A>,
-	verbose = false,
-): A {
-	return Effect.runSync(
-		Logger.use(use).pipe(Effect.provide(consoleLoggerLayer(verbose))),
-	);
+function withLogger<A>(use: (logger: Logger["Service"]) => Effect.Effect<A>, verbose = false): A {
+	return Effect.runSync(Logger.use(use).pipe(Effect.provide(consoleLoggerLayer(verbose))));
 }
 
 function captureConsole() {
@@ -58,9 +53,7 @@ describe("console logger", () => {
 
 	it("logs phase messages", () => {
 		withLogger((logger) => logger.phase("Test Phase"));
-		expect(
-			capture.logs.some((line) => line.includes("═══ Test Phase ═══")),
-		).toBe(true);
+		expect(capture.logs.some((line) => line.includes("═══ Test Phase ═══"))).toBe(true);
 	});
 
 	it("logs info messages", () => {
@@ -72,9 +65,7 @@ describe("console logger", () => {
 		const warnings = withLogger((logger) =>
 			Effect.andThen(logger.warn("Test warning"), logger.warnings),
 		);
-		expect(capture.warns.some((line) => line.includes("Test warning"))).toBe(
-			true,
-		);
+		expect(capture.warns.some((line) => line.includes("Test warning"))).toBe(true);
 		expect(warnings).toHaveLength(1);
 		expect(warnings[0]).toBe("Test warning");
 	});
@@ -86,9 +77,7 @@ describe("console logger", () => {
 
 	it("logs error messages", () => {
 		withLogger((logger) => logger.error("Test error"));
-		expect(capture.errors.some((line) => line.includes("Test error"))).toBe(
-			true,
-		);
+		expect(capture.errors.some((line) => line.includes("Test error"))).toBe(true);
 	});
 
 	it("logs debug messages when verbose=true", () => {
@@ -98,15 +87,11 @@ describe("console logger", () => {
 
 	it("skips debug messages when verbose=false", () => {
 		withLogger((logger) => logger.debug("Test debug"), false);
-		expect(capture.logs.some((line) => line.includes("Test debug"))).toBe(
-			false,
-		);
+		expect(capture.logs.some((line) => line.includes("Test debug"))).toBe(false);
 	});
 
 	it("logs success messages", () => {
 		withLogger((logger) => logger.success("Test success"));
-		expect(capture.logs.some((line) => line.includes("Test success"))).toBe(
-			true,
-		);
+		expect(capture.logs.some((line) => line.includes("Test success"))).toBe(true);
 	});
 });

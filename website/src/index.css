@@ -14,8 +14,7 @@
 	--site-add: var(--color-emerald-300);
 	--site-remove: var(--color-rose-300);
 	color-scheme: dark;
-	font-family:
-		system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+	font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 	color: var(--site-text);
 	background: var(--site-bg);
 }

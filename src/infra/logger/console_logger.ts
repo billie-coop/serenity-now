@@ -17,8 +17,7 @@ export const consoleLoggerLayer = (verbose = false) =>
 						Effect.sync(() => console.warn(yellow(`⚠ ${message}`))),
 						Ref.update(warnings, (all) => [...all, message]),
 					),
-				error: (message) =>
-					Effect.sync(() => console.error(red(`✗ ${message}`))),
+				error: (message) => Effect.sync(() => console.error(red(`✗ ${message}`))),
 				debug: (message) => (verbose ? print(message) : Effect.void),
 				success: (message) => print(green(`✓ ${message}`)),
 				warnings: Ref.get(warnings),

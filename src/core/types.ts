@@ -121,8 +121,7 @@ export type ProjectScan =
 
 export type EntryPointResolution =
 	/** `path` is the TypeScript source entry point, relative to the project root. */
-	| { status: "resolved"; path: string }
-	| { status: "unresolved"; reason: string };
+	{ status: "resolved"; path: string } | { status: "unresolved"; reason: string };
 
 export interface ExportRecord {
 	exportName: string;

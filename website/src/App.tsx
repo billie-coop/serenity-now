@@ -53,16 +53,10 @@ function NavBar({ view }: { view: View }) {
 					<span>by Billie co-op</span>
 				</a>
 				<nav aria-label="Main navigation" className="site-nav">
-					<a
-						href="#overview"
-						aria-current={view === "overview" ? "page" : undefined}
-					>
+					<a href="#overview" aria-current={view === "overview" ? "page" : undefined}>
 						Overview
 					</a>
-					<a
-						href="#reference"
-						aria-current={view === "reference" ? "page" : undefined}
-					>
+					<a href="#reference" aria-current={view === "reference" ? "page" : undefined}>
 						Docs
 					</a>
 					<a href="https://github.com/billie-coop/serenity-now">GitHub ↗</a>
@@ -78,19 +72,12 @@ function Footer() {
 		<footer className="site-container site-footer">
 			<p>
 				Made at <a href="https://github.com/billie-coop">Billie co-op</a> ·{" "}
-				<a href="https://github.com/billie-coop/serenity-now/blob/main/LICENSE">
-					MIT
-				</a>
+				<a href="https://github.com/billie-coop/serenity-now/blob/main/LICENSE">MIT</a>
 			</p>
 			<nav aria-label="Billie co-op projects">
 				<a href="https://billie-coop.github.io/charlotte/">charlotte</a>
-				<a href="https://billie-coop.github.io/space-elevator/">
-					space-elevator
-				</a>
-				<a
-					href="https://billie-coop.github.io/serenity-now/"
-					aria-current="true"
-				>
+				<a href="https://billie-coop.github.io/space-elevator/">space-elevator</a>
+				<a href="https://billie-coop.github.io/serenity-now/" aria-current="true">
 					serenity-now
 				</a>
 				<a href="https://billie-coop.github.io/hereabouts/">hereabouts</a>
@@ -121,11 +108,7 @@ export function App() {
 				Skip to content
 			</button>
 			<NavBar view={view} />
-			<main
-				id="main-content"
-				className="site-container site-main"
-				tabIndex={-1}
-			>
+			<main id="main-content" className="site-container site-main" tabIndex={-1}>
 				{view === "reference" ? <Reference /> : <Overview />}
 			</main>
 			<Footer />

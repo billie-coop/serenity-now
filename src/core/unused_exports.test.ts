@@ -1,17 +1,9 @@
 import { describe, expect, test } from "vite-plus/test";
-import {
-	makeAnalysis,
-	makeImport,
-	makeInventory,
-	makeProject,
-} from "../test_support/builders.js";
+import { makeAnalysis, makeImport, makeInventory, makeProject } from "../test_support/builders.js";
 import type { ExportRecord } from "./types.js";
 import { analyzeExportUsage } from "./unused_exports.js";
 
-const exp = (
-	exportName: string,
-	extra: Partial<ExportRecord> = {},
-): ExportRecord => ({
+const exp = (exportName: string, extra: Partial<ExportRecord> = {}): ExportRecord => ({
 	exportName,
 	isTypeOnly: false,
 	exportType: "named",
@@ -86,9 +78,7 @@ describe("analyzeExportUsage", () => {
 		const analysis = makeAnalysis(
 			inventory,
 			{
-				"@x/ui": [
-					makeImport("@x/ui", { bindings: { kind: "named", names: ["Card"] } }),
-				],
+				"@x/ui": [makeImport("@x/ui", { bindings: { kind: "named", names: ["Card"] } })],
 			},
 			{ exports: uiExports },
 		);
@@ -113,9 +103,6 @@ describe("analyzeExportUsage", () => {
 	test("results are sorted by package id", () => {
 		const inv = makeInventory([makeProject("b"), makeProject("a")]);
 		const analysis = makeAnalysis(inv, {}, { exports: { b: [], a: [] } });
-		expect(analyzeExportUsage(inv, analysis).map((u) => u.projectId)).toEqual([
-			"a",
-			"b",
-		]);
+		expect(analyzeExportUsage(inv, analysis).map((u) => u.projectId)).toEqual(["a", "b"]);
 	});
 });

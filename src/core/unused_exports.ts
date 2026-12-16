@@ -1,8 +1,4 @@
-import type {
-	PackageExportUsage,
-	ProjectInventory,
-	SourceAnalysis,
-} from "./types.js";
+import type { PackageExportUsage, ProjectInventory, SourceAnalysis } from "./types.js";
 
 /**
  * Cross-references each shared package's exports with the imports found
@@ -45,9 +41,7 @@ export function analyzeExportUsage(
 			usedExports: exports
 				.filter((e) => wholesale || names.has(e.exportName))
 				.map((e) => e.exportName),
-			unusedExports: wholesale
-				? []
-				: exports.filter((e) => !names.has(e.exportName)),
+			unusedExports: wholesale ? [] : exports.filter((e) => !names.has(e.exportName)),
 			totalExports: exports.length,
 		});
 	}

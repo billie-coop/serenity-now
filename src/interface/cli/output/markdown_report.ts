@@ -1,8 +1,4 @@
-import type {
-	PackageExportUsage,
-	ProjectInventory,
-	ResolvedGraph,
-} from "../../../core/types.js";
+import type { PackageExportUsage, ProjectInventory, ResolvedGraph } from "../../../core/types.js";
 import { actionableDiamonds, universalDiamondCounts } from "./graph_stats.js";
 
 export interface MarkdownReportData {
@@ -47,16 +43,12 @@ export function formatMarkdownReport(data: MarkdownReportData): string {
 		for (const [pkg, occurrences] of diamonds) {
 			out.push(`### ${pkg}`, "");
 			for (const d of occurrences) {
-				out.push(
-					`- ${d.projectId} (also via ${d.transitiveThrough.join(", ")})`,
-				);
+				out.push(`- ${d.projectId} (also via ${d.transitiveThrough.join(", ")})`);
 			}
 			out.push("");
 		}
 		for (const [pkg, count] of universal) {
-			out.push(
-				`- ${pkg}: ${count} occurrence(s), expected (universal utility)`,
-			);
+			out.push(`- ${pkg}: ${count} occurrence(s), expected (universal utility)`);
 		}
 		if (universal.length > 0) out.push("");
 	}

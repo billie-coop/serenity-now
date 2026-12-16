@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { DiamondPattern } from "../../../core/types.js";
-import {
-	makeGraph,
-	makeInventory,
-	makeProject,
-} from "../../../test_support/builders.js";
+import { makeGraph, makeInventory, makeProject } from "../../../test_support/builders.js";
 import {
 	actionableDiamonds,
 	dependents,
@@ -12,9 +8,7 @@ import {
 	universalDiamondCounts,
 } from "./graph_stats.js";
 
-const inventory = makeInventory(
-	["a", "b", "c", "d"].map((id) => makeProject(id)),
-);
+const inventory = makeInventory(["a", "b", "c", "d"].map((id) => makeProject(id)));
 const diamond = (
 	projectId: string,
 	directDependency: string,
@@ -52,9 +46,7 @@ describe("actionableDiamonds", () => {
 				],
 			},
 		);
-		expect(
-			actionableDiamonds(graph).map(([pkg, list]) => [pkg, list.length]),
-		).toEqual([
+		expect(actionableDiamonds(graph).map(([pkg, list]) => [pkg, list.length])).toEqual([
 			["d", 2],
 			["c", 1],
 		]);

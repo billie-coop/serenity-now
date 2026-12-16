@@ -13,7 +13,5 @@ export function runWith<A, E>(
 ): Promise<A> {
 	const fs = services.fs ?? createMemoryFs();
 	const logger = services.logger ?? createCapturingLogger();
-	return Effect.runPromise(
-		Effect.provide(effect, Layer.mergeAll(fs.layer, logger.layer)),
-	);
+	return Effect.runPromise(Effect.provide(effect, Layer.mergeAll(fs.layer, logger.layer)));
 }
