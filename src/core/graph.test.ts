@@ -42,6 +42,53 @@ describe("resolveGraph", () => {
 		expect(graph.projects.app?.scanned).toBe(true);
 	});
 
+	test("a dependency is dev-only when every import of it is in a test file", () => {
+		const inventory = makeInventory([
+			makeProject("lib"),
+			makeProject("data"),
+			makeProject("ui"),
+			makeProject("utils"),
+		]);
+		const graph = resolveGraph(
+			inventory,
+			makeAnalysis(inventory, {
+				lib: [
+					makeImport("data", { sourceFile: "test/a.ts", inTestFile: true }),
+					makeImport("ui", { sourceFile: "test/b.ts", inTestFile: true }),
+					makeImport("ui", { sourceFile: "src/index.ts" }),
+					makeImport("utils", { sourceFile: "test/c.ts", inTestFile: true }),
+				],
+			}),
+			makeConfig({ defaultDependencies: ["utils"] }),
+		);
+		const lib = graph.projects.lib?.dependencies;
+		expect(lib?.data?.devOnly).toBe(true);
+		expect(lib?.ui?.devOnly).toBe(false);
+		// A default dependency is a runtime one.
+		expect(lib?.utils?.devOnly).toBe(false);
+	});
+
+	test("passes on packages imported only through ignored specifiers, and their subpaths", () => {
+		const inventory = makeInventory([
+			makeProject("app"),
+			makeProject("lib"),
+			makeProject("other"),
+		]);
+		const analysis = makeAnalysis(
+			inventory,
+			{ app: ["other"] },
+			{ subpaths: { other: [{ subpath: "x", targets: ["src/x.ts"] }] } },
+		);
+		const app = analysis.projects.app;
+		if (app?.status === "scanned") app.ignoredDependencies = ["lib"];
+		const graph = resolveGraph(inventory, analysis, makeConfig());
+		expect(graph.projects.app?.ignored).toEqual(["lib"]);
+		expect(deps(graph, "app")).toEqual(["other"]);
+		expect(graph.projects.app?.dependencies.other?.subpaths).toEqual([
+			{ subpath: "x", targets: ["src/x.ts"] },
+		]);
+	});
+
 	test("adds defaultDependencies to every project except itself", () => {
 		const inventory = makeInventory([
 			makeProject("a"),
@@ -302,6 +349,23 @@ describe("resolveGraph", () => {
 					pattern: "incomplete-abstraction",
 				},
 			]);
+		});
+
+		test("a test-only dependency of a dependency doesn't make a diamond", () => {
+			const inventory = makeInventory([
+				makeProject("website"),
+				makeProject("core"),
+				makeProject("test-data"),
+			]);
+			const graph = resolveGraph(
+				inventory,
+				makeAnalysis(inventory, {
+					website: ["core", "test-data"],
+					core: [makeImport("test-data", { inTestFile: true })],
+				}),
+				makeConfig(),
+			);
+			expect(graph.diamonds).toEqual([]);
 		});
 
 		test("transitiveThrough lists every direct dependency reaching it through deeper chains", () => {

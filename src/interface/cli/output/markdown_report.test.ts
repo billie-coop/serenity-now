@@ -66,6 +66,7 @@ describe("formatMarkdownReport", () => {
 						},
 					],
 					totalExports: 4,
+					published: false,
 				},
 				{
 					projectId: "utils",
@@ -74,6 +75,7 @@ describe("formatMarkdownReport", () => {
 					usedExports: [],
 					unusedExports: [],
 					totalExports: 2,
+					published: false,
 				},
 			],
 			unanalyzed: [["broken", "no entry point"]],
@@ -98,6 +100,30 @@ describe("formatMarkdownReport", () => {
 		);
 		expect(md).toContain("Exports not analyzed: no entry point");
 		expect(md.endsWith("\n")).toBe(true);
+	});
+
+	test("a published package's exports are public API", () => {
+		const md = formatMarkdownReport({
+			inventory,
+			graph: makeGraph(inventory, {}),
+			exportUsage: [
+				{
+					projectId: "utils",
+					importedBy: [],
+					usedWholesale: false,
+					usedExports: [],
+					unusedExports: [],
+					totalExports: 2,
+					published: true,
+				},
+			],
+			unanalyzed: [],
+			generatedAt,
+		});
+		expect(md).toContain(
+			"### utils\n\nPublished: its 2 exports are its public API, so none are reported as unused.",
+		);
+		expect(md).not.toContain("Not imported");
 	});
 
 	test("omits empty sections", () => {

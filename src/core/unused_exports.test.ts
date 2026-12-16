@@ -55,7 +55,23 @@ describe("analyzeExportUsage", () => {
 			usedExports: ["Button", "Props"],
 			unusedExports: [exp("Card")],
 			totalExports: 3,
+			published: false,
 		});
+	});
+
+	test("a published package's exports are public API, so none are unused", () => {
+		const published = makeProject("@x/ui", {
+			workspaceConfig: { published: true },
+		});
+		const inv = makeInventory([
+			makeProject("app", { relativeRoot: "apps/app", workspaceType: "app" }),
+			published,
+		]);
+		const analysis = makeAnalysis(inv, {}, { exports: uiExports });
+		const [usage] = analyzeExportUsage(inv, analysis);
+		expect(usage?.published).toBe(true);
+		expect(usage?.unusedExports).toEqual([]);
+		expect(usage?.totalExports).toBe(3);
 	});
 
 	test("a namespace import marks every export used", () => {

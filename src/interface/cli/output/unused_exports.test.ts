@@ -25,6 +25,7 @@ const usage = (overrides: Partial<PackageExportUsage>): PackageExportUsage => ({
 	usedExports: [],
 	unusedExports: [],
 	totalExports: 0,
+	published: false,
 	...overrides,
 });
 
@@ -52,6 +53,20 @@ describe("unanalyzedPackages", () => {
 });
 
 describe("formatUnusedExports", () => {
+	test("a published package is public API, not unused or unimported", () => {
+		const lines = formatUnusedExports(
+			[usage({ published: true, importedBy: [], totalExports: 3 })],
+			[],
+			{ verbose: false },
+		);
+		expect(lines).toEqual([
+			"📦 @x/ui",
+			"   Published: its 3 exports are its public API, so none are reported as unused",
+			"",
+			"Summary: 0 unused export(s), 0 package(s) not imported anywhere",
+		]);
+	});
+
 	test("reports unused exports, re-exports and packages nobody imports", () => {
 		const text = formatUnusedExports(
 			[

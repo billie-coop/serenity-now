@@ -41,7 +41,12 @@ export const resolveGraph = Effect.fnUntraced(function* (
 	for (const [projectId, project] of Object.entries(inventory.projects)) {
 		const scan = analysis.projects[projectId];
 		if (scan?.status !== "scanned") {
-			projects[projectId] = { project, scanned: false, dependencies: {} };
+			projects[projectId] = {
+				project,
+				scanned: false,
+				dependencies: {},
+				ignored: [],
+			};
 			continue;
 		}
 
@@ -49,7 +54,7 @@ export const resolveGraph = Effect.fnUntraced(function* (
 		const addDependency = (
 			depId: string,
 			reason: ResolvedDependency["reason"],
-			sourceFile?: string,
+			from?: { sourceFile: string; inTestFile: boolean },
 		) => {
 			if (depId === projectId) return;
 			const dependency = inventory.projects[depId];
@@ -57,9 +62,11 @@ export const resolveGraph = Effect.fnUntraced(function* (
 
 			const existing = dependencies[depId];
 			if (existing) {
-				if (sourceFile && !existing.sourceFiles.includes(sourceFile)) {
-					existing.sourceFiles.push(sourceFile);
+				if (from && !existing.sourceFiles.includes(from.sourceFile)) {
+					existing.sourceFiles.push(from.sourceFile);
 				}
+				// A default dependency, or any import outside a test file, is a runtime one.
+				if (!from?.inTestFile) existing.devOnly = false;
 				return;
 			}
 
@@ -82,19 +89,26 @@ export const resolveGraph = Effect.fnUntraced(function* (
 			dependencies[depId] = {
 				dependency,
 				entryPoint: entry.path,
+				subpaths: analysis.subpaths[depId] ?? [],
 				reason,
-				sourceFiles: sourceFile ? [sourceFile] : [],
+				sourceFiles: from ? [from.sourceFile] : [],
+				devOnly: from?.inTestFile ?? false,
 			};
 		};
 
 		for (const imp of scan.imports) {
-			addDependency(imp.dependencyId, "import", imp.sourceFile);
+			addDependency(imp.dependencyId, "import", imp);
 		}
 		for (const depId of config.defaultDependencies) {
 			addDependency(depId, "default");
 		}
 
-		projects[projectId] = { project, scanned: true, dependencies };
+		projects[projectId] = {
+			project,
+			scanned: true,
+			dependencies,
+			ignored: scan.ignoredDependencies.filter((id) => !dependencies[id]),
+		};
 	}
 
 	yield* failIfProblems(
@@ -139,18 +153,26 @@ function detectCycles(projects: Record<string, ResolvedProject>): Cycle[] {
 	return cycles;
 }
 
-/** Every project reachable from `projectId` (excluding itself unless in a cycle). */
+/**
+ * Every project reachable from `projectId` (excluding itself unless in a
+ * cycle) through runtime dependencies: what a project's tests import doesn't
+ * reach the projects that use it.
+ */
 function reachableFrom(
 	projectId: string,
 	projects: Record<string, ResolvedProject>,
 ): Set<string> {
+	const runtimeDeps = (id: string) =>
+		Object.values(projects[id]?.dependencies ?? {})
+			.filter((d) => !d.devOnly)
+			.map((d) => d.dependency.id);
 	const reached = new Set<string>();
-	const pending = Object.keys(projects[projectId]?.dependencies ?? {});
+	const pending = runtimeDeps(projectId);
 	while (pending.length > 0) {
 		const next = pending.pop() as string;
 		if (reached.has(next)) continue;
 		reached.add(next);
-		pending.push(...Object.keys(projects[next]?.dependencies ?? {}));
+		pending.push(...runtimeDeps(next));
 	}
 	return reached;
 }

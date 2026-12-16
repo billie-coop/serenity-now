@@ -2,6 +2,7 @@ import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
 import type {
+	BuildDirs,
 	ProjectScan,
 	SourceAnalysis,
 	SyncConfig,
@@ -188,6 +189,7 @@ describe("source analyzer: import forms", () => {
 				sourceFile: "src/index.ts",
 				isTypeOnly: false,
 				bindings: { kind: "named", names: ["x"] },
+				inTestFile: false,
 			},
 		]);
 	});
@@ -204,6 +206,41 @@ describe("source analyzer: import forms", () => {
 		);
 		expect(importsOf(analysis, "web").map((i) => i.specifier)).toEqual([
 			"@x/lib",
+		]);
+		expect(scanned(analysis.projects.web).ignoredDependencies).toEqual([]);
+	});
+
+	test("ignoreImports lists packages imported only through ignored specifiers", async () => {
+		const analysis = await analyze(
+			{ ...LIB, ...app('import { a } from "@x/lib";\nexport { a };\n') },
+			{ config: { ignoreImports: ["@x/lib"] } },
+		);
+		const scan = scanned(analysis.projects.web);
+		expect(scan.imports).toEqual([]);
+		expect(scan.ignoredDependencies).toEqual(["@x/lib"]);
+	});
+
+	test("testPatterns marks imports from test files, relative to the project root", async () => {
+		const analysis = await analyze(
+			{
+				...LIB,
+				...app('import { a } from "@x/lib";\nexport { a };\n', "src/index.ts", {
+					"apps/web/src/index.test.ts":
+						'import { a } from "@x/lib";\nexport { a };\n',
+					"apps/web/test/helpers.ts":
+						'import { a } from "@x/lib";\nexport { a };\n',
+				}),
+			},
+			{ config: { testPatterns: ["**/*.test.*", "test/**"] } },
+		);
+		expect(
+			importsOf(analysis, "web")
+				.map((i) => [i.sourceFile, i.inTestFile])
+				.sort(),
+		).toEqual([
+			["src/index.test.ts", true],
+			["src/index.ts", false],
+			["test/helpers.ts", true],
 		]);
 	});
 
@@ -288,8 +325,16 @@ describe("source analyzer: which files belong to a project", () => {
 			{
 				config: {
 					workspaceTypes: {
-						"apps/*": { type: "app", requiresTsconfig: false },
-						"packages/*": { type: "shared-package", requiresTsconfig: true },
+						"apps/*": {
+							type: "app",
+							requiresTsconfig: false,
+							published: false,
+						},
+						"packages/*": {
+							type: "shared-package",
+							requiresTsconfig: true,
+							published: false,
+						},
 					},
 				},
 			},
@@ -334,8 +379,16 @@ describe("source analyzer: which files belong to a project", () => {
 		repos.push(repo);
 		const config = makeConfig({
 			workspaceTypes: {
-				"packages/*": { type: "shared-package", requiresTsconfig: true },
-				"packages/outer/plugins/*": { type: "app", requiresTsconfig: true },
+				"packages/*": {
+					type: "shared-package",
+					requiresTsconfig: true,
+					published: false,
+				},
+				"packages/outer/plugins/*": {
+					type: "app",
+					requiresTsconfig: true,
+					published: false,
+				},
 			},
 		});
 		const logger = createCapturingLogger();
@@ -358,8 +411,16 @@ describe("source analyzer: which files belong to a project", () => {
 			{
 				config: {
 					workspaceTypes: {
-						"apps/*": { type: "app", requiresTsconfig: false },
-						"packages/*": { type: "shared-package", requiresTsconfig: true },
+						"apps/*": {
+							type: "app",
+							requiresTsconfig: false,
+							published: false,
+						},
+						"packages/*": {
+							type: "shared-package",
+							requiresTsconfig: true,
+							published: false,
+						},
 					},
 				},
 			},
@@ -378,8 +439,16 @@ describe("source analyzer: which files belong to a project", () => {
 				logger,
 				config: {
 					workspaceTypes: {
-						"apps/*": { type: "app", requiresTsconfig: false },
-						"packages/*": { type: "shared-package", requiresTsconfig: true },
+						"apps/*": {
+							type: "app",
+							requiresTsconfig: false,
+							published: false,
+						},
+						"packages/*": {
+							type: "shared-package",
+							requiresTsconfig: true,
+							published: false,
+						},
 					},
 				},
 			},
@@ -558,6 +627,113 @@ describe("source analyzer: entry points", () => {
 				"packages/lib/plugin.js": "export const plugin = 1;\n",
 			}),
 		).toEqual({ status: "resolved", path: "plugin.d.ts" });
+	});
+
+	const withBuild = (build?: BuildDirs): { config: Partial<SyncConfig> } => ({
+		config: {
+			workspaceTypes: {
+				"packages/lib": {
+					type: "shared-package",
+					requiresTsconfig: true,
+					published: true,
+					...(build ? { build } : {}),
+				},
+				"packages/*": {
+					type: "shared-package",
+					requiresTsconfig: true,
+					published: false,
+				},
+			},
+		},
+	});
+
+	/** exports as vp pack (tsdown) writes them for an ESM and CommonJS build. */
+	const BUNDLED_EXPORTS = {
+		".": {
+			import: { types: "./dist/index.d.ts", default: "./dist/index.js" },
+			require: { types: "./dist/index.d.cts", default: "./dist/index.cjs" },
+		},
+	};
+
+	test('"build" maps bundled output that isn\'t a tsconfig outDir back to source', async () => {
+		const analysis = await analyze(
+			{
+				...pkgFiles(
+					{ exports: BUNDLED_EXPORTS, main: "./dist/index.cjs" },
+					{ compilerOptions: { outDir: "../../.tsc-out/lib", rootDir: "." } },
+				),
+				"packages/lib/src/index.ts": "export const a = 1;",
+			},
+			withBuild({ outDir: "dist", rootDir: "src" }),
+		);
+		expect(analysis.entryPoints["@x/lib"]).toEqual({
+			status: "resolved",
+			path: "src/index.ts",
+		});
+	});
+
+	test('bundled output without "build" is unresolved, with a hint', async () => {
+		const analysis = await analyze(
+			{
+				...pkgFiles({ exports: BUNDLED_EXPORTS }),
+				"packages/lib/src/index.ts": "export const a = 1;",
+			},
+			withBuild(),
+		);
+		expect(analysis.entryPoints["@x/lib"]).toEqual({
+			status: "unresolved",
+			reason:
+				'"exports" points to ./dist/index.d.ts, which does not exist; if it\'s build output, set "build" on the package\'s workspace type',
+		});
+	});
+
+	test("subpath exports map to their sources; null ones are left out", async () => {
+		const analysis = await analyze(
+			{
+				...pkgFiles({
+					exports: {
+						".": { types: "./dist/index.d.ts" },
+						"./view": { types: "./dist/view.d.ts" },
+						"./books.json": "./data/books.json",
+						"./utils/*": { types: "./dist/utils/*.d.ts" },
+						"./internal/*": null,
+						"./src/*": "./src/*",
+					},
+				}),
+				"packages/lib/src/index.ts": "export const a = 1;",
+				"packages/lib/src/view.tsx": "export const v = 1;",
+				"packages/lib/data/books.json": "[]",
+			},
+			withBuild({ outDir: "dist", rootDir: "src" }),
+		);
+		expect(analysis.subpaths["@x/lib"]).toEqual([
+			{ subpath: "view", targets: ["src/view.tsx"] },
+			{ subpath: "books.json", targets: ["data/books.json"] },
+			{ subpath: "utils/*", targets: ["src/utils/*.ts", "src/utils/*.tsx"] },
+			{ subpath: "src/*", targets: ["src/*"] },
+		]);
+	});
+
+	test("a subpath whose file can't be found is a warning, only when the package is imported", async () => {
+		const files = {
+			...pkgFiles({
+				exports: { ".": "./src/index.ts", "./gone": "./dist/gone.js" },
+			}),
+			"packages/lib/src/index.ts": "export const a = 1;",
+		};
+		const quiet = createCapturingLogger();
+		const unused = await analyze(files, { logger: quiet });
+		expect(unused.subpaths["@x/lib"]).toEqual([]);
+		expect(quiet.messages.warn).toEqual([]);
+
+		const logger = createCapturingLogger();
+		await analyze(
+			{ ...files, ...app('import { a } from "@x/lib";\nexport { a };\n') },
+			{ logger },
+		);
+		expect(logger.messages.warn).toEqual([
+			'@x/lib: exports["./gone"] points to ./dist/gone.js, which does not exist; if it\'s build output, set "build" on the package\'s workspace type; no path is written for it',
+		]);
 	});
 
 	test("a package that declares no entry point is unresolved", async () => {

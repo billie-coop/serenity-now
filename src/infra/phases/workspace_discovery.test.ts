@@ -8,10 +8,15 @@ import { createCapturingLogger } from "../../test_support/logger.js";
 import { createMemoryFs, type MemoryFs } from "../../test_support/memory_fs.js";
 import { discoverWorkspace, workspaceGlobs } from "./workspace_discovery.js";
 
-const APP: WorkspaceTypeConfig = { type: "app", requiresTsconfig: true };
+const APP: WorkspaceTypeConfig = {
+	type: "app",
+	requiresTsconfig: true,
+	published: false,
+};
 const SHARED: WorkspaceTypeConfig = {
 	type: "shared-package",
 	requiresTsconfig: true,
+	published: false,
 };
 
 /** A memory fs with a root package.json plus `files` (paths relative to ROOT). */

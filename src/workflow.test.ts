@@ -4,6 +4,7 @@ import {
 	nodeFileSystemLayer,
 	nodePackageJsonFinderLayer,
 } from "./infra/fs/node_fs.js";
+import { createRecordingCommandRunner } from "./test_support/commands.js";
 import {
 	type CapturingLogger,
 	createCapturingLogger,
@@ -43,6 +44,7 @@ function sync(repo: TempRepo, logger: CapturingLogger, dryRun: boolean) {
 				Layer.mergeAll(
 					nodeFileSystemLayer,
 					nodePackageJsonFinderLayer,
+					createRecordingCommandRunner().layer,
 					logger.layer,
 				),
 			),

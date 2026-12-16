@@ -1,5 +1,10 @@
 import { Effect } from "effect";
-import type { ConfigurationError, FileError } from "./core/errors.js";
+import type {
+	CommandError,
+	ConfigCreated,
+	ConfigurationError,
+	FileError,
+} from "./core/errors.js";
 import { resolveGraph } from "./core/graph.js";
 import { Logger } from "./core/services.js";
 import type {
@@ -36,7 +41,7 @@ export const analyzeWorkspace = Effect.fn("analyzeWorkspace")(function* (
 	analyzerOptions: SourceAnalyzerOptions,
 ): Effect.fn.Return<
 	Workspace,
-	ConfigurationError | FileError,
+	ConfigurationError | ConfigCreated | FileError,
 	SerenityNowServices
 > {
 	const logger = yield* Logger;
@@ -68,7 +73,7 @@ export const syncFiles = Effect.fn("syncFiles")(function* (
 	options: RepoManagerOptions,
 ): Effect.fn.Return<
 	EmitResult,
-	ConfigurationError | FileError,
+	ConfigurationError | FileError | CommandError,
 	SerenityNowServices
 > {
 	const logger = yield* Logger;

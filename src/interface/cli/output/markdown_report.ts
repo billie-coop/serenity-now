@@ -76,6 +76,13 @@ export function formatMarkdownReport(data: MarkdownReportData): string {
 
 function formatPackageExports(usage: PackageExportUsage): string[] {
 	const out = [`### ${usage.projectId}`, ""];
+	if (usage.published) {
+		out.push(
+			`Published: its ${usage.totalExports} exports are its public API, so none are reported as unused.`,
+			"",
+		);
+		return out;
+	}
 	if (usage.importedBy.length === 0) {
 		out.push(
 			`🚨 **Not imported by any other workspace project** (${usage.totalExports} exports)`,

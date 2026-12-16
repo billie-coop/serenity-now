@@ -1,16 +1,22 @@
 import { join } from "node:path";
 import { Cause, Effect, type Layer, Result } from "effect";
-import { ConfigurationError, FileError } from "../../core/errors.js";
+import {
+	type CommandError,
+	ConfigCreated,
+	ConfigurationError,
+	FileError,
+} from "../../core/errors.js";
 import { FileSystem, Logger } from "../../core/services.js";
 import type { RepoManagerOptions } from "../../core/types.js";
 import { analyzeExportUsage } from "../../core/unused_exports.js";
 import { nodeLayer, type SerenityNowServices } from "../../infra/layer.js";
+import type { ConsoleLoggerOptions } from "../../infra/logger/console_logger.js";
 import { analyzeWorkspace, syncFiles } from "../../workflow.js";
 import { type CliArgs, parseCliArgs } from "./args.js";
 import { formatHelp } from "./help.js";
 import { formatHealthReport } from "./output/health.js";
 import { formatMarkdownReport } from "./output/markdown_report.js";
-import { formatSyncResult } from "./output/sync_summary.js";
+import { formatFileChanges, formatSyncResult } from "./output/sync_summary.js";
 import {
 	formatUnusedExports,
 	unanalyzedPackages,
@@ -23,7 +29,7 @@ export const EXIT_CYCLES = 2;
 const REPORT_FILENAME = "serenity-now-summary.md";
 
 type LayerFor = (
-	options: RepoManagerOptions,
+	options: ConsoleLoggerOptions,
 ) => Layer.Layer<SerenityNowServices>;
 
 const print = (lines: string[]) =>
@@ -35,7 +41,7 @@ const print = (lines: string[]) =>
  */
 export const runCli = Effect.fn("runCli")(function* (
 	rawArgs: string[],
-	layerFor: LayerFor = (options) => nodeLayer({ verbose: options.verbose }),
+	layerFor: LayerFor = nodeLayer,
 ): Effect.fn.Return<number> {
 	const parsed = yield* Effect.result(parseCliArgs(rawArgs));
 	if (Result.isFailure(parsed)) {
@@ -60,17 +66,29 @@ export const runCli = Effect.fn("runCli")(function* (
 	};
 	return yield* runCommand(args, options).pipe(
 		Effect.catchCause((cause) => reportFailure(cause, args.verbose)),
-		Effect.provide(layerFor(options)),
+		// --check prints only what's out of sync and its result.
+		Effect.provide(layerFor({ verbose: args.verbose, quiet: args.check })),
 	);
 });
 
-/** Prints a failure: a configuration problem as is, anything else as a failed run. */
+/**
+ * Prints a failure: a configuration problem as is, anything else as a failed
+ * run. Writing the starter config isn't a failure.
+ */
 const reportFailure = Effect.fnUntraced(function* (
-	cause: Cause.Cause<ConfigurationError | FileError>,
+	cause: Cause.Cause<
+		ConfigurationError | ConfigCreated | FileError | CommandError
+	>,
 	verbose: boolean,
 ) {
 	const logger = yield* Logger;
 	const error = Cause.squash(cause);
+	if (error instanceof ConfigCreated) {
+		yield* logger.success(
+			`Created ${error.path}. Describe your workspace in it, then run serenity-now again.`,
+		);
+		return EXIT_OK;
+	}
 	if (error instanceof ConfigurationError) {
 		yield* logger.error(error.message);
 	} else {
@@ -95,7 +113,7 @@ const runCommand = Effect.fnUntraced(function* (
 	options: RepoManagerOptions,
 ): Effect.fn.Return<
 	number,
-	ConfigurationError | FileError,
+	ConfigurationError | ConfigCreated | FileError | CommandError,
 	SerenityNowServices
 > {
 	const logger = yield* Logger;
@@ -157,21 +175,31 @@ const runCommand = Effect.fnUntraced(function* (
 			}
 
 			const result = yield* syncFiles(workspace, options);
+			const projectCount = Object.keys(inventory.projects).length;
+			if (args.check) {
+				const drift = result.fileChanges.length;
+				const changes = formatFileChanges(result, options.rootDir);
+				if (changes.length > 0) yield* print(changes);
+				if (drift > 0) {
+					yield* logger.error(
+						`${drift} file(s) out of sync. Run ${workspace.config.syncCommand} to fix them.`,
+					);
+					return EXIT_FAILURE;
+				}
+				yield* logger.success(
+					`All files are in sync (${projectCount} projects).`,
+				);
+				return EXIT_OK;
+			}
 			yield* print(
 				formatSyncResult(result, options.rootDir, {
 					dryRun: !!options.dryRun,
-					projectCount: Object.keys(inventory.projects).length,
+					projectCount,
 				}),
 			);
 			const warnings = (yield* logger.warnings).length;
 			if (warnings > 0) {
 				yield* print([`${warnings} warning(s), see above.`]);
-			}
-			if (args.check && result.fileChanges.length > 0) {
-				yield* logger.error(
-					"Files are out of sync. Run serenity-now to fix them.",
-				);
-				return EXIT_FAILURE;
 			}
 			return EXIT_OK;
 		}

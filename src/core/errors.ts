@@ -40,3 +40,32 @@ export const failIfProblems = (
 	problems.length > 0
 		? Effect.fail(new ConfigurationError({ summary, problems }))
 		: Effect.void;
+
+/** A command serenity-now ran (the configured `formatCommand`) failed. */
+export class CommandError extends Schema.TaggedError<CommandError>()(
+	"CommandError",
+	{
+		command: Schema.String,
+		/** What it printed, stdout and stderr together. */
+		output: Schema.String,
+		exitCode: Schema.optionalKey(Schema.Number),
+	},
+) {
+	override get message(): string {
+		const status =
+			this.exitCode === undefined
+				? "could not be run"
+				: `exited with code ${this.exitCode}`;
+		const output = this.output.trim();
+		return `${this.command} ${status}${output ? `:\n${output}` : ""}`;
+	}
+}
+
+/**
+ * Not a failure: there was no config, so serenity-now wrote the starter
+ * template and stops there.
+ */
+export class ConfigCreated extends Schema.TaggedError<ConfigCreated>()(
+	"ConfigCreated",
+	{ path: Schema.String },
+) {}

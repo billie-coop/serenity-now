@@ -50,6 +50,7 @@ export function formatHealthReport(graph: ResolvedGraph): string[] {
 		.filter(
 			(p) =>
 				p.project.workspaceType === "shared-package" &&
+				!p.project.workspaceConfig.published &&
 				(usedBy.get(p.project.id)?.length ?? 0) === 0,
 		)
 		.map((p) => p.project.id)

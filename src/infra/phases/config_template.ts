@@ -17,6 +17,8 @@ export const CONFIG_TEMPLATE = `{
 		},
 		"packages/*": {
 			"type": "shared-package"
+			// "published": true, // published to npm: its exports are its public API
+			// "build": { "outDir": "dist", "rootDir": "src" } // bundler output built from src/
 		}
 	}
 
@@ -37,6 +39,18 @@ export const CONFIG_TEMPLATE = `{
 	// "ignoreImports": [],
 
 	// Source files to skip, relative to each project root (glob patterns).
-	// "excludePatterns": []
+	// "excludePatterns": [],
+
+	// Test files, whose imports are dev-only in published packages (glob patterns).
+	// "testPatterns": ["**/*.test.*", "**/*.spec.*", "**/*.bench.*", "**/__tests__/**", "test/**", "tests/**"],
+
+	// The root tsconfig whose references list every project; false to leave it alone.
+	// "solutionTsconfig": "tsconfig.json",
+
+	// Run on the files sync changed, with their paths appended.
+	// "formatCommand": "vp fmt",
+
+	// The command --check tells you to run to fix drift.
+	// "syncCommand": "bun run sync"
 }
 `;

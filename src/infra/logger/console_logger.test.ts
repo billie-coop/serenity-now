@@ -1,15 +1,21 @@
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { Logger } from "../../core/services.js";
-import { consoleLoggerLayer } from "./console_logger.js";
+import {
+	type ConsoleLoggerOptions,
+	consoleLoggerLayer,
+} from "./console_logger.js";
 
 /** Runs `use` with one console logger. */
 function withLogger<A>(
 	use: (logger: Logger["Service"]) => Effect.Effect<A>,
 	verbose = false,
+	options: ConsoleLoggerOptions = {},
 ): A {
 	return Effect.runSync(
-		Logger.use(use).pipe(Effect.provide(consoleLoggerLayer(verbose))),
+		Logger.use(use).pipe(
+			Effect.provide(consoleLoggerLayer({ verbose, ...options })),
+		),
 	);
 }
 
@@ -108,5 +114,32 @@ describe("console logger", () => {
 		expect(capture.logs.some((line) => line.includes("Test success"))).toBe(
 			true,
 		);
+	});
+
+	it("quiet leaves out progress but not results, warnings or errors", () => {
+		withLogger(
+			(logger) =>
+				Effect.all([
+					logger.phase("Phase"),
+					logger.info("info"),
+					logger.success("done"),
+					logger.warn("careful"),
+					logger.error("broken"),
+				]),
+			false,
+			{ quiet: true },
+		);
+		expect(capture.logs).toEqual(["✓ done"]);
+		expect(capture.warns).toEqual(["⚠ careful"]);
+		expect(capture.errors).toEqual(["✗ broken"]);
+	});
+
+	it("colors each stream only when told to", () => {
+		const log = (logger: Logger["Service"]) =>
+			Effect.all([logger.success("ok"), logger.error("no")]);
+		withLogger(log, false, { colors: { stdout: true, stderr: false } });
+		withLogger(log, false, { colors: { stdout: false, stderr: true } });
+		expect(capture.logs).toEqual(["\x1b[32m✓ ok\x1b[0m", "✓ ok"]);
+		expect(capture.errors).toEqual(["✗ no", "\x1b[31m✗ no\x1b[0m"]);
 	});
 });

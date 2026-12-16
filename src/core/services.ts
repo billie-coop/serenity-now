@@ -1,5 +1,5 @@
 import { Context, type Effect } from "effect";
-import type { FileError } from "./errors.js";
+import type { CommandError, FileError } from "./errors.js";
 
 /** Progress and problems, as the CLI prints them. */
 export class Logger extends Context.Service<
@@ -40,3 +40,16 @@ export class PackageJsonFinder extends Context.Service<
 		) => Effect.Effect<readonly string[], FileError>;
 	}
 >()("@billie-coop/serenity-now/PackageJsonFinder") {}
+
+/** Runs a shell command, such as the configured `formatCommand`. */
+export class CommandRunner extends Context.Service<
+	CommandRunner,
+	{
+		/** Runs `command` in `cwd` with `args` appended, each passed as one argument. */
+		readonly run: (
+			command: string,
+			args: readonly string[],
+			cwd: string,
+		) => Effect.Effect<void, CommandError>;
+	}
+>()("@billie-coop/serenity-now/CommandRunner") {}
