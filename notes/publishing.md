@@ -17,7 +17,7 @@ Update this file as things are decided or done.
 - **Docs say `npx @billie-coop/serenity-now`** wherever they mean fetching from npm, and
   `serenity-now` where they mean the installed command (package.json scripts, `--help`).
   A bare `npx serenity-now` would fetch the deprecated package, so the docs never say it.
-  `DOCS.npmPackage` in `src/docs/content.ts` holds the name for the CLI help and the site; a
+  `DOCS.npmPackage` in `packages/serenity-now/src/docs/content.ts` holds the name for the CLI help and the site; a
   test keeps it equal to package.json's `name`.
 - **The first version under the new name is 0.4.0.**
 - **Releases go through charlotte** (from 2026-12-11, Stephen's ask for every Billie Co-op

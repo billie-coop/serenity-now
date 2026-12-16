@@ -1,7 +1,7 @@
 name: Deploy docs
 run-name: Deploy docs ${{ inputs.ref }}
 
-# Builds the docs site (website/) at a release tag and deploys it to GitHub
+# Builds the docs site (apps/website) at a release tag and deploys it to GitHub
 # Pages at https://billie-coop.github.io/serenity-now/.
 #
 # charlotte runs this through its `docs` deploy target
@@ -55,7 +55,7 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: website/dist
+          path: apps/website/dist
 
       - name: Deploy to GitHub Pages
         id: deployment

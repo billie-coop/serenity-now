@@ -8,15 +8,10 @@
 			"name": "serenity-now",
 			"description": "Keeps TypeScript monorepo workspace dependencies, tsconfig paths and project references in sync with your imports",
 			"tagPrefix": "v",
-			"paths": [
-				"src/**",
-				"package.json",
-				"README.md",
-				"LICENSE",
-				"tsconfig.json",
-				"vite.config.ts"
+			"paths": ["packages/serenity-now/**"],
+			"versionFiles": [
+				{ "file": "packages/serenity-now/package.json", "format": "json" }
 			],
-			"versionFiles": [{ "file": "package.json", "format": "json" }],
 			"changelog": "CHANGELOG.md",
 			"deploy": {
 				"npm": {
@@ -28,9 +23,9 @@
 							"charlotte-npm",
 							"publish",
 							"--package",
-							".",
+							"packages/serenity-now",
 							"--build",
-							"bun run build",
+							"bun run --filter @billie-coop/serenity-now build",
 							"--pack",
 							"bun",
 							"--imports",
