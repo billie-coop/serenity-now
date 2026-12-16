@@ -10,7 +10,7 @@ the wrong version.
 ```bash
 bun install
 bun run verify      # check, typecheck, test, build: run before a PR
-bun run check       # biome (check:fix to apply fixes)
+bun run check       # vp check: Oxlint and Oxfmt (check:fix to fix)
 bun run typecheck   # tsc -b
 bun run test        # vp test (Vitest, on Node)
 bun run build       # vp pack (tsdown) to dist/, then the docs site
@@ -18,7 +18,6 @@ bun run cli --help  # the CLI from source, on Node through tsx
 ```
 
 The CLI and tests run on Node, not Bun: the TypeScript 7 API fails under Bun.
-Biome stays until Oxfmt reaches 1.0.
 
 ## Project Philosophy
 
@@ -149,7 +148,7 @@ charlotte releases itself. The config, change files and deploy records live in
   pre-releases to `next`) and `docs` (`charlotte-github run-workflow`: runs
   `docs.yml` at the tag and waits). charlotte records each deploy in
   `.charlotte/deploys/serenity-now.json` on main; deploy only through
-  `charlotte deploy`, or the record goes stale. Biome skips that folder, since
-  charlotte writes it.
+  `charlotte deploy`, or the record goes stale. vp check skips that folder
+  (`vite.config.ts`), since charlotte writes it.
 - `bun run charlotte status` shows the version, the next release and the
   pending change files.

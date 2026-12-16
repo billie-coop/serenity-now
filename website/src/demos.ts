@@ -5,13 +5,13 @@
  */
 
 export interface Demo {
-	id: string;
-	label: string;
-	/** The code change that leads to this run, shown above the command. */
-	edit?: { file: string; lines: string[] };
-	command: string;
-	output: string;
-	exitCode: number;
+  id: string;
+  label: string;
+  /** The code change that leads to this run, shown above the command. */
+  edit?: { file: string; lines: string[] };
+  command: string;
+  output: string;
+  exitCode: number;
 }
 
 const header = `═══ Loading Configuration ═══
@@ -25,18 +25,18 @@ Loading config from ~/acme/serenity-now.config.jsonc
 `;
 
 export const DEMOS: Demo[] = [
-	{
-		id: "add",
-		label: "Add an import",
-		edit: {
-			file: "apps/mobile/src/index.ts",
-			lines: [
-				`  import { Button } from "@example/ui";`,
-				`+ import { formatDate } from "@example/utils";`,
-			],
-		},
-		command: "npx @billie-coop/serenity-now",
-		output: `${header}
+  {
+    id: 'add',
+    label: 'Add an import',
+    edit: {
+      file: 'apps/mobile/src/index.ts',
+      lines: [
+        `  import { Button } from "@example/ui";`,
+        `+ import { formatDate } from "@example/utils";`,
+      ],
+    },
+    command: 'npx @billie-coop/serenity-now',
+    output: `${header}
 ═══ Resolving Dependency Graph ═══
 → 5 projects, 8 workspace dependencies
 
@@ -54,17 +54,17 @@ export const DEMOS: Demo[] = [
   Files modified: 2
 
 ✅ Updated 2 file(s).`,
-		exitCode: 0,
-	},
-	{
-		id: "remove",
-		label: "Remove one",
-		edit: {
-			file: "apps/web/src/index.ts",
-			lines: [`- import { ApiClient } from "@example/api-client";`],
-		},
-		command: "npx @billie-coop/serenity-now",
-		output: `${header}
+    exitCode: 0,
+  },
+  {
+    id: 'remove',
+    label: 'Remove one',
+    edit: {
+      file: 'apps/web/src/index.ts',
+      lines: [`- import { ApiClient } from "@example/api-client";`],
+    },
+    command: 'npx @billie-coop/serenity-now',
+    output: `${header}
 ═══ Resolving Dependency Graph ═══
 → 5 projects, 6 workspace dependencies
 
@@ -82,13 +82,13 @@ export const DEMOS: Demo[] = [
   Files modified: 2
 
 ✅ Updated 2 file(s).`,
-		exitCode: 0,
-	},
-	{
-		id: "check",
-		label: "Check in CI",
-		command: "npx @billie-coop/serenity-now --check",
-		output: `${header}
+    exitCode: 0,
+  },
+  {
+    id: 'check',
+    label: 'Check in CI',
+    command: 'npx @billie-coop/serenity-now --check',
+    output: `${header}
 ═══ Resolving Dependency Graph ═══
 → 5 projects, 8 workspace dependencies
 
@@ -107,13 +107,13 @@ export const DEMOS: Demo[] = [
 
 ✨ Dry run complete (no files modified).
 ✗ Files are out of sync. Run serenity-now to fix them.`,
-		exitCode: 1,
-	},
-	{
-		id: "health",
-		label: "Health report",
-		command: "npx @billie-coop/serenity-now health",
-		output: `${header}
+    exitCode: 1,
+  },
+  {
+    id: 'health',
+    label: 'Health report',
+    command: 'npx @billie-coop/serenity-now health',
+    output: `${header}
 ═══ Resolving Dependency Graph ═══
 → 5 projects, 7 workspace dependencies
 
@@ -130,22 +130,22 @@ Most depended-upon packages:
   - @example/utils: 3 project(s)
   - @example/api-client: 2 project(s)
   - @example/ui: 2 project(s)`,
-		exitCode: 0,
-	},
-	{
-		id: "cycle",
-		label: "Catch a cycle",
-		edit: {
-			file: "packages/utils/src/index.ts",
-			lines: [`+ import { Button } from "@example/ui";`],
-		},
-		command: "npx @billie-coop/serenity-now",
-		output: `${header}
+    exitCode: 0,
+  },
+  {
+    id: 'cycle',
+    label: 'Catch a cycle',
+    edit: {
+      file: 'packages/utils/src/index.ts',
+      lines: [`+ import { Button } from "@example/ui";`],
+    },
+    command: 'npx @billie-coop/serenity-now',
+    output: `${header}
 ═══ Resolving Dependency Graph ═══
 → 5 projects, 9 workspace dependencies
 ✗ Found 1 circular dependency cycle(s):
   @example/utils → @example/ui → @example/utils
 Use --force to sync anyway.`,
-		exitCode: 2,
-	},
+    exitCode: 2,
+  },
 ];
