@@ -84,7 +84,7 @@ Add an import of `@example/utils` to the mobile app, and serenity-now adds the d
 
 ```text
 $ npx @billie-coop/serenity-now --dry-run
-→ 5 projects, 42 files, 7 workspace dependencies
+→ 5 projects, 5 files, 8 workspace dependencies
 @example/mobile: apps/mobile/package.json
   + dependencies["@example/utils"] = "workspace:*"
 @example/mobile: apps/mobile/tsconfig.json
