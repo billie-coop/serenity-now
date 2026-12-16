@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 (2026-12-16)
+
+- A `"private": true` package whose workspace type sets `"published": true` is now an error, since npm won't publish it. A new "Common issues" section in the README lists the errors you'll see when something's off, such as Vite, Vitest or Node looking for `dist/` without the source condition, and the fix for each.
+
 ## 0.7.1 (2026-12-16)
 
 - The published package.json carries only the package's own fields: no more of the repo's `workspaces`, `scripts`, `packageManager` or empty `author`, and `repository.directory` points at `packages/serenity-now`.
