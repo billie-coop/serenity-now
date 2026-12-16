@@ -29,9 +29,7 @@ export function formatHealthReport(graph: ResolvedGraph): string[] {
 	for (const [pkg, occurrences] of diamonds.slice(0, 10)) {
 		lines.push(`  ${pkg} (${occurrences.length}):`);
 		for (const d of occurrences.slice(0, 3)) {
-			lines.push(
-				`    - ${d.projectId}: direct and via ${listWithMore(d.transitiveThrough, 3)}`,
-			);
+			lines.push(`    - ${d.projectId}: direct and via ${listWithMore(d.transitiveThrough, 3)}`);
 		}
 		if (occurrences.length > 3) {
 			lines.push(`    … and ${occurrences.length - 3} more`);
@@ -75,10 +73,7 @@ export function formatHealthReport(graph: ResolvedGraph): string[] {
 		.filter((p) => !p.scanned)
 		.map((p) => p.project.id);
 	if (notScanned.length > 0) {
-		lines.push(
-			"",
-			`Not scanned (left untouched by sync): ${notScanned.join(", ")}`,
-		);
+		lines.push("", `Not scanned (left untouched by sync): ${notScanned.join(", ")}`);
 	}
 	return lines;
 }

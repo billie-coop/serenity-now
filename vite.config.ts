@@ -19,10 +19,12 @@ export default defineConfig({
 	lint: {
 		ignorePatterns: ["example/**", ".charlotte/deploys/**"],
 	},
-	// Formatting as Biome did it: Biome's defaults, and only the files it formatted
+	// The co-op's code style (github.com/billie-coop/oss), on the files Biome formatted
 	fmt: {
 		useTabs: true,
-		printWidth: 80,
+		semi: true,
+		trailingComma: "all",
+		printWidth: 100,
 		sortPackageJson: false,
 		ignorePatterns: [
 			"example/**",

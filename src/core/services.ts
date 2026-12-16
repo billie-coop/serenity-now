@@ -22,10 +22,7 @@ export class FileSystem extends Context.Service<
 	{
 		readonly fileExists: (path: string) => Effect.Effect<boolean, FileError>;
 		readonly readText: (path: string) => Effect.Effect<string, FileError>;
-		readonly writeText: (
-			path: string,
-			contents: string,
-		) => Effect.Effect<void, FileError>;
+		readonly writeText: (path: string, contents: string) => Effect.Effect<void, FileError>;
 	}
 >()("@billie-coop/serenity-now/FileSystem") {}
 

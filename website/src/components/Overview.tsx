@@ -37,10 +37,8 @@ function Hero() {
 				</h1>
 				<p className="mt-4 text-lg text-(--site-muted)">
 					Syncs TypeScript monorepo dependencies, tsconfig{" "}
-					<code className="text-base text-(--site-text)">paths</code> and
-					project{" "}
-					<code className="text-base text-(--site-text)">references</code> with
-					your imports.
+					<code className="text-base text-(--site-text)">paths</code> and project{" "}
+					<code className="text-base text-(--site-text)">references</code> with your imports.
 				</p>
 				<div className="mt-6 flex flex-wrap items-center gap-3">
 					<CopyCommand command={`npx ${DOCS.npmPackage}`} />
@@ -80,9 +78,7 @@ const THREE_FILES = [
 function ThreeFiles() {
 	return (
 		<section className="py-8">
-			<h2 className="text-2xl font-bold tracking-tight text-(--site-text)">
-				Examples
-			</h2>
+			<h2 className="text-2xl font-bold tracking-tight text-(--site-text)">Examples</h2>
 			<div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[4fr_3fr_5fr]">
 				{THREE_FILES.map((f) => (
 					<div
@@ -105,32 +101,22 @@ function ThreeFiles() {
 function Commands() {
 	return (
 		<section className="py-8">
-			<h2 className="text-2xl font-bold tracking-tight text-(--site-text)">
-				Commands
-			</h2>
+			<h2 className="text-2xl font-bold tracking-tight text-(--site-text)">Commands</h2>
 			<div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
 				{DOCS.commands.map((c) => (
-					<div
-						key={c.name}
-						className="rounded-lg border border-(--site-border) p-3"
-					>
+					<div key={c.name} className="rounded-lg border border-(--site-border) p-3">
 						<code className="font-mono text-sm font-semibold text-(--site-accent)">
 							npx {DOCS.npmPackage}
 							{c.name === "sync" ? "" : ` ${c.name}`}
 						</code>
-						<p className="mt-1.5 text-sm text-(--site-muted)">
-							{c.description}
-						</p>
+						<p className="mt-1.5 text-sm text-(--site-muted)">{c.description}</p>
 					</div>
 				))}
 			</div>
 			<p className="mt-4 text-sm text-(--site-muted)">
-				Add <code>--dry-run</code> to preview a sync, or <code>--check</code> to
-				fail CI when anything is out of sync.{" "}
-				<a
-					href="#reference/commands"
-					className="font-medium text-(--site-accent) hover:underline"
-				>
+				Add <code>--dry-run</code> to preview a sync, or <code>--check</code> to fail CI when
+				anything is out of sync.{" "}
+				<a href="#reference/commands" className="font-medium text-(--site-accent) hover:underline">
 					All options →
 				</a>
 			</p>

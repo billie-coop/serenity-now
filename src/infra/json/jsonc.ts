@@ -10,10 +10,7 @@ import {
 	parseTree,
 	printParseErrorCode,
 } from "jsonc-parser";
-import {
-	type ConfigurationError,
-	configurationError,
-} from "../../core/errors.js";
+import { type ConfigurationError, configurationError } from "../../core/errors.js";
 import type { JsonEdit } from "../../core/json.js";
 import type { JsonValue } from "../../core/types.js";
 
@@ -87,20 +84,14 @@ export function applyJsonEdits(text: string, edits: JsonEdit[]): string {
  * appended rather than sorted against the wrong key. Removals of missing
  * paths are dropped.
  */
-function withExistingParent(
-	text: string,
-	edit: JsonEdit,
-): JsonEdit | undefined {
+function withExistingParent(text: string, edit: JsonEdit): JsonEdit | undefined {
 	const tree = parseTree(text);
 	if (edit.value === undefined) {
 		// Removing something that isn't there is a no-op.
 		return tree && findNodeAtLocation(tree, edit.path) ? edit : undefined;
 	}
 	let depth = edit.path.length - 1;
-	while (
-		depth > 0 &&
-		(!tree || !findNodeAtLocation(tree, edit.path.slice(0, depth)))
-	) {
+	while (depth > 0 && (!tree || !findNodeAtLocation(tree, edit.path.slice(0, depth)))) {
 		depth--;
 	}
 	if (depth === edit.path.length - 1) return edit;
@@ -117,22 +108,14 @@ function withExistingParent(
  * neighbours is fixed too (and a CRLF is never split). The neighbouring
  * values themselves aren't reformatted.
  */
-function formatAround(
-	text: string,
-	from: number,
-	to: number,
-	options: FormattingOptions,
-): string {
+function formatAround(text: string, from: number, to: number, options: FormattingOptions): string {
 	let start = from;
 	while (start > 0 && /\s/.test(text[start - 1] as string)) start--;
 	start = Math.max(0, start - 1);
 	let end = to;
 	while (end < text.length && /\s/.test(text[end] as string)) end++;
 	end = Math.min(text.length, end + 1);
-	return applyEdits(
-		text,
-		format(text, { offset: start, length: end - start }, options),
-	);
+	return applyEdits(text, format(text, { offset: start, length: end - start }, options));
 }
 
 function detectFormatting(text: string): FormattingOptions {
@@ -143,10 +126,7 @@ function detectFormatting(text: string): FormattingOptions {
 		: { insertSpaces: true, tabSize: indent.length, eol };
 }
 
-function lineAndColumn(
-	text: string,
-	offset: number,
-): { line: number; column: number } {
+function lineAndColumn(text: string, offset: number): { line: number; column: number } {
 	const before = text.slice(0, offset).split("\n");
 	return {
 		line: before.length,

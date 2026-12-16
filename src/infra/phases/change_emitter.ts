@@ -1,17 +1,9 @@
 import { join } from "node:path";
 import { Effect } from "effect";
-import {
-	type ConfigurationError,
-	configurationError,
-	type FileError,
-} from "../../core/errors.js";
+import { type ConfigurationError, configurationError, type FileError } from "../../core/errors.js";
 import { isJsonObject } from "../../core/json.js";
 import { FileSystem, Logger } from "../../core/services.js";
-import {
-	type FilePlan,
-	planPackageJson,
-	planTsconfig,
-} from "../../core/sync_plan.js";
+import { type FilePlan, planPackageJson, planTsconfig } from "../../core/sync_plan.js";
 import type {
 	EmitResult,
 	FileChange,
@@ -32,11 +24,7 @@ export const emitChanges = Effect.fnUntraced(function* (
 	inventory: ProjectInventory,
 	config: SyncConfig,
 	options: RepoManagerOptions,
-): Effect.fn.Return<
-	EmitResult,
-	ConfigurationError | FileError,
-	FileSystem | Logger
-> {
+): Effect.fn.Return<EmitResult, ConfigurationError | FileError, FileSystem | Logger> {
 	const logger = yield* Logger;
 	const result: EmitResult = { fileChanges: [], skippedProjects: [] };
 

@@ -1,9 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import {
-	makeGraph,
-	makeInventory,
-	makeProject,
-} from "../../../test_support/builders.js";
+import { makeGraph, makeInventory, makeProject } from "../../../test_support/builders.js";
 import { formatMarkdownReport } from "./markdown_report.js";
 
 const inventory = makeInventory([
@@ -93,9 +89,7 @@ describe("formatMarkdownReport", () => {
 		expect(md).toContain("- **Exports used:** 1/4");
 		expect(md).toContain("- **Unused via export \\*:** 1");
 		expect(md).toContain("```\nAlpha\nZeta\n```");
-		expect(md).toContain(
-			"🚨 **Not imported by any other workspace project** (2 exports)",
-		);
+		expect(md).toContain("🚨 **Not imported by any other workspace project** (2 exports)");
 		expect(md).toContain("Exports not analyzed: no entry point");
 		expect(md.endsWith("\n")).toBe(true);
 	});

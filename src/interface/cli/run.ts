@@ -11,10 +11,7 @@ import { formatHelp } from "./help.js";
 import { formatHealthReport } from "./output/health.js";
 import { formatMarkdownReport } from "./output/markdown_report.js";
 import { formatSyncResult } from "./output/sync_summary.js";
-import {
-	formatUnusedExports,
-	unanalyzedPackages,
-} from "./output/unused_exports.js";
+import { formatUnusedExports, unanalyzedPackages } from "./output/unused_exports.js";
 
 export const EXIT_OK = 0;
 export const EXIT_FAILURE = 1;
@@ -22,12 +19,9 @@ export const EXIT_CYCLES = 2;
 
 const REPORT_FILENAME = "serenity-now-summary.md";
 
-type LayerFor = (
-	options: RepoManagerOptions,
-) => Layer.Layer<SerenityNowServices>;
+type LayerFor = (options: RepoManagerOptions) => Layer.Layer<SerenityNowServices>;
 
-const print = (lines: string[]) =>
-	Effect.sync(() => console.log(lines.join("\n")));
+const print = (lines: string[]) => Effect.sync(() => console.log(lines.join("\n")));
 
 /**
  * Runs the command line and returns its exit code. Every failure is reported
@@ -40,9 +34,7 @@ export const runCli = Effect.fn("runCli")(function* (
 	const parsed = yield* Effect.result(parseCliArgs(rawArgs));
 	if (Result.isFailure(parsed)) {
 		yield* Effect.sync(() =>
-			console.error(
-				`${parsed.failure.message}\nRun 'serenity-now --help' for usage.`,
-			),
+			console.error(`${parsed.failure.message}\nRun 'serenity-now --help' for usage.`),
 		);
 		return EXIT_FAILURE;
 	}
@@ -79,9 +71,7 @@ const reportFailure = Effect.fnUntraced(function* (
 		);
 		// A FileError's own stack runs through Effect; the system error's is the useful one.
 		const original =
-			error instanceof FileError && error.cause instanceof Error
-				? error.cause
-				: error;
+			error instanceof FileError && error.cause instanceof Error ? error.cause : error;
 		if (verbose && original instanceof Error && original.stack) {
 			const stack = original.stack;
 			yield* Effect.sync(() => console.error(stack));
@@ -93,15 +83,10 @@ const reportFailure = Effect.fnUntraced(function* (
 const runCommand = Effect.fnUntraced(function* (
 	args: CliArgs,
 	options: RepoManagerOptions,
-): Effect.fn.Return<
-	number,
-	ConfigurationError | FileError,
-	SerenityNowServices
-> {
+): Effect.fn.Return<number, ConfigurationError | FileError, SerenityNowServices> {
 	const logger = yield* Logger;
 	const needsExports =
-		args.command === "detect-unused-exports" ||
-		args.command === "generate-report";
+		args.command === "detect-unused-exports" || args.command === "generate-report";
 
 	const workspace = yield* analyzeWorkspace(options, {
 		includeExports: needsExports,
@@ -168,9 +153,7 @@ const runCommand = Effect.fnUntraced(function* (
 				yield* print([`${warnings} warning(s), see above.`]);
 			}
 			if (args.check && result.fileChanges.length > 0) {
-				yield* logger.error(
-					"Files are out of sync. Run serenity-now to fix them.",
-				);
+				yield* logger.error("Files are out of sync. Run serenity-now to fix them.");
 				return EXIT_FAILURE;
 			}
 			return EXIT_OK;

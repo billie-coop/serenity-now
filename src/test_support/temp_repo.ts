@@ -1,11 +1,4 @@
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	realpathSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -35,9 +28,7 @@ export function createTempRepo(files: RepoFiles): TempRepo {
 				mkdirSync(dirname(full), { recursive: true });
 				writeFileSync(
 					full,
-					typeof contents === "string"
-						? contents
-						: `${JSON.stringify(contents, null, "\t")}\n`,
+					typeof contents === "string" ? contents : `${JSON.stringify(contents, null, "\t")}\n`,
 				);
 			}
 		},

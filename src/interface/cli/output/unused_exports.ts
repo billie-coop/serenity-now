@@ -1,8 +1,4 @@
-import type {
-	PackageExportUsage,
-	ProjectInventory,
-	SourceAnalysis,
-} from "../../../core/types.js";
+import type { PackageExportUsage, ProjectInventory, SourceAnalysis } from "../../../core/types.js";
 
 /** Packages whose exports couldn't be analyzed, with the reason. */
 export function unanalyzedPackages(
@@ -51,11 +47,7 @@ export function formatUnusedExports(
 		if (named.length > 0) {
 			lines.push(`   ⚠️  Unused exports (${named.length}):`);
 			for (const exp of named.slice(0, limit)) {
-				const tag = exp.isTypeOnly
-					? " [type]"
-					: exp.exportType === "default"
-						? " [default]"
-						: "";
+				const tag = exp.isTypeOnly ? " [type]" : exp.exportType === "default" ? " [default]" : "";
 				lines.push(`      - ${exp.exportName}${tag}`);
 			}
 			if (named.length > limit) {

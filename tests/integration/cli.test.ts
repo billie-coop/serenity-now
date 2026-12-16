@@ -83,30 +83,20 @@ describe("sync keeps dependencies the old scanner missed", () => {
 				declared,
 				"app/page.ts",
 			),
-			...app(
-				"lazy",
-				"lazy-app",
-				'export const load = () => import("@x/ui");\n',
-				declared,
-			),
+			...app("lazy", "lazy-app", 'export const load = () => import("@x/ui");\n', declared),
 			"apps/vite/package.json": { name: "vite-app", ...declared },
 			"apps/vite/tsconfig.json": {
 				files: [],
-				references: [
-					{ path: "./tsconfig.app.json" },
-					{ path: "./tsconfig.node.json" },
-				],
+				references: [{ path: "./tsconfig.app.json" }, { path: "./tsconfig.node.json" }],
 			},
 			"apps/vite/tsconfig.app.json": { include: ["src"] },
 			"apps/vite/tsconfig.node.json": { include: ["vite.config.ts"] },
 			"apps/vite/vite.config.ts": "export default {};\n",
-			"apps/vite/src/main.ts":
-				'import { Button } from "@x/ui";\nconsole.log(Button);\n',
+			"apps/vite/src/main.ts": 'import { Button } from "@x/ui";\nconsole.log(Button);\n',
 			"apps/commented/package.json": { name: "commented-app" },
 			"apps/commented/tsconfig.json":
 				'{\n  // keep this comment\n  "compilerOptions": {\n    "strict": true,\n  },\n}\n',
-			"apps/commented/src/index.ts":
-				'import { Button } from "@x/ui";\nconsole.log(Button);\n',
+			"apps/commented/src/index.ts": 'import { Button } from "@x/ui";\nconsole.log(Button);\n',
 		});
 
 		const { code } = await run(repo, []);
@@ -114,9 +104,8 @@ describe("sync keeps dependencies the old scanner missed", () => {
 
 		for (const dir of ["next", "lazy", "vite", "commented"]) {
 			expect(
-				repo.readJson<{ dependencies?: Record<string, string> }>(
-					`apps/${dir}/package.json`,
-				).dependencies,
+				repo.readJson<{ dependencies?: Record<string, string> }>(`apps/${dir}/package.json`)
+					.dependencies,
 			).toEqual({ "@x/ui": "workspace:*" });
 		}
 
@@ -139,11 +128,7 @@ describe("sync keeps dependencies the old scanner missed", () => {
 describe("--check and --dry-run", () => {
 	const files = (): RepoFiles => ({
 		...UI,
-		...app(
-			"web",
-			"web",
-			'import { Button } from "@x/ui";\nconsole.log(Button);\n',
-		),
+		...app("web", "web", 'import { Button } from "@x/ui";\nconsole.log(Button);\n'),
 	});
 	const watched = ["apps/web/package.json", "apps/web/tsconfig.json"];
 
@@ -202,8 +187,7 @@ describe("nested tsconfig files", () => {
 			"apps/db/tsconfig.json": { include: ["src"] },
 			"apps/db/src/index.ts": "export {};\n",
 			"apps/db/convex/tsconfig.json": convexConfig,
-			"apps/db/convex/lib.ts":
-				'import { Button } from "@x/ui";\nexport default Button;\n',
+			"apps/db/convex/lib.ts": 'import { Button } from "@x/ui";\nexport default Button;\n',
 		});
 
 		expect((await run(repo, [])).code).toBe(0);
@@ -222,11 +206,7 @@ describe("project references", () => {
 	test("a second run works after adding references (dependencies are composite)", async () => {
 		const repo = repoWith({
 			...UI,
-			...app(
-				"web",
-				"web",
-				'import { Button } from "@x/ui";\nconsole.log(Button);\n',
-			),
+			...app("web", "web", 'import { Button } from "@x/ui";\nconsole.log(Button);\n'),
 		});
 
 		expect((await run(repo, [])).code).toBe(0);
@@ -240,16 +220,9 @@ describe("project references", () => {
 		const repo = repoWith({
 			...UI,
 			"packages/ui/tsconfig.json": { include: ["src"] },
-			...app(
-				"web",
-				"web",
-				'import { Button } from "@x/ui";\nconsole.log(Button);\n',
-			),
+			...app("web", "web", 'import { Button } from "@x/ui";\nconsole.log(Button);\n'),
 		});
-		const before = contents(repo, [
-			"apps/web/package.json",
-			"apps/web/tsconfig.json",
-		]);
+		const before = contents(repo, ["apps/web/package.json", "apps/web/tsconfig.json"]);
 
 		const { code, output } = await run(repo, []);
 
@@ -257,9 +230,7 @@ describe("project references", () => {
 		expect(output).toContain(
 			'@x/ui: imported by web, but its tsconfig.json doesn\'t set "composite": true',
 		);
-		expect(
-			contents(repo, ["apps/web/package.json", "apps/web/tsconfig.json"]),
-		).toEqual(before);
+		expect(contents(repo, ["apps/web/package.json", "apps/web/tsconfig.json"])).toEqual(before);
 	});
 });
 
@@ -269,19 +240,14 @@ describe("package.json rules", () => {
 			...UI,
 			...sharedPackage("packages/old", "@x/old", "export const old = 1;"),
 			...sharedPackage("packages/tool", "@x/tool", "export const tool = 1;"),
-			...app(
-				"web",
-				"web",
-				'import { Button } from "@x/ui";\nconsole.log(Button);\n',
-				{
-					dependencies: {
-						"@x/old": "workspace:*",
-						"@x/ui": "workspace:*",
-						lodash: "^4.0.0",
-					},
-					devDependencies: { "@x/tool": "workspace:*" },
+			...app("web", "web", 'import { Button } from "@x/ui";\nconsole.log(Button);\n', {
+				dependencies: {
+					"@x/old": "workspace:*",
+					"@x/ui": "workspace:*",
+					lodash: "^4.0.0",
 				},
-			),
+				devDependencies: { "@x/tool": "workspace:*" },
+			}),
 		});
 
 		expect((await run(repo, [])).code).toBe(0);
@@ -301,36 +267,22 @@ describe("package.json rules", () => {
 		const repo = repoWith(
 			{
 				...UI,
-				...app(
-					"web",
-					"web",
-					'import { Button } from "@x/ui";\nconsole.log(Button);\n',
-				),
+				...app("web", "web", 'import { Button } from "@x/ui";\nconsole.log(Button);\n'),
 			},
 			{ workspaceDependencyVersion: "*" },
 		);
 
 		expect((await run(repo, [])).code).toBe(0);
 		expect(
-			repo.readJson<{ dependencies: Record<string, string> }>(
-				"apps/web/package.json",
-			).dependencies,
+			repo.readJson<{ dependencies: Record<string, string> }>("apps/web/package.json").dependencies,
 		).toEqual({ "@x/ui": "*" });
 	});
 });
 
 describe("circular dependencies", () => {
 	const cycle = (): RepoFiles => ({
-		...sharedPackage(
-			"packages/a",
-			"@x/a",
-			'import { b } from "@x/b";\nexport const a = b;\n',
-		),
-		...sharedPackage(
-			"packages/b",
-			"@x/b",
-			'import { a } from "@x/a";\nexport const b = a;\n',
-		),
+		...sharedPackage("packages/a", "@x/a", 'import { b } from "@x/b";\nexport const a = b;\n'),
+		...sharedPackage("packages/b", "@x/b", 'import { a } from "@x/a";\nexport const b = a;\n'),
 	});
 	const watched = [
 		"packages/a/package.json",
@@ -358,9 +310,8 @@ describe("circular dependencies", () => {
 
 		expect(code).toBe(0);
 		expect(
-			repo.readJson<{ dependencies: Record<string, string> }>(
-				"packages/a/package.json",
-			).dependencies,
+			repo.readJson<{ dependencies: Record<string, string> }>("packages/a/package.json")
+				.dependencies,
 		).toEqual({ "@x/b": "workspace:*" });
 	});
 });
@@ -383,9 +334,7 @@ describe("reporting commands", () => {
 
 		expect(code).toBe(0);
 		expect(output).toContain("No circular dependencies");
-		expect(output).toContain(
-			"Shared packages no project depends on (1): @x/leaf",
-		);
+		expect(output).toContain("Shared packages no project depends on (1): @x/leaf");
 	});
 
 	test("detect-unused-exports flags packages nobody imports (incoming imports)", async () => {
@@ -395,13 +344,9 @@ describe("reporting commands", () => {
 
 		expect(code).toBe(0);
 		const leaf = output.slice(output.indexOf("📦 @x/leaf"));
-		expect(leaf).toMatch(
-			/^📦 @x\/leaf\n\s+🚨 Not imported by any other workspace project/,
-		);
+		expect(leaf).toMatch(/^📦 @x\/leaf\n\s+🚨 Not imported by any other workspace project/);
 		const ui = output.slice(output.indexOf("📦 @x/ui"));
-		expect(ui).toMatch(
-			/^📦 @x\/ui\n\s+Imported by 1 project\(s\); 1\/2 exports used/,
-		);
+		expect(ui).toMatch(/^📦 @x\/ui\n\s+Imported by 1 project\(s\); 1\/2 exports used/);
 		expect(ui).toContain("- Unused");
 	});
 
@@ -429,9 +374,7 @@ describe("configuration and usage errors", () => {
 
 		expect(code).toBe(1);
 		expect(output).toContain('"tsconfig" was removed');
-		expect(output).toContain(
-			'workspaceTypes["packages/*"].type must be "app" or "shared-package"',
-		);
+		expect(output).toContain('workspaceTypes["packages/*"].type must be "app" or "shared-package"');
 	});
 
 	test("every workspace problem is listed at once", async () => {
@@ -447,12 +390,8 @@ describe("configuration and usage errors", () => {
 		const { code, output } = await run(repo, []);
 
 		expect(code).toBe(1);
-		expect(output).toContain(
-			`web (apps/web) doesn't match any "workspaceTypes" pattern`,
-		);
-		expect(output).toContain(
-			`admin (apps/admin) doesn't match any "workspaceTypes" pattern`,
-		);
+		expect(output).toContain(`web (apps/web) doesn't match any "workspaceTypes" pattern`);
+		expect(output).toContain(`admin (apps/admin) doesn't match any "workspaceTypes" pattern`);
 	});
 
 	test("unknown commands and flags exit with 1", async () => {

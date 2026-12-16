@@ -41,9 +41,7 @@ export function collectModuleImports(sourceFile: SourceFile): ModuleImport[] {
 		});
 	}
 	return literals.flatMap((literal) =>
-		isStringLiteral(literal)
-			? [describeImport(literal.text, literal.parent)]
-			: [],
+		isStringLiteral(literal) ? [describeImport(literal.text, literal.parent)] : [],
 	);
 }
 
@@ -58,13 +56,10 @@ function describeImport(specifier: string, parent: Node): ModuleImport {
 			};
 		}
 		const bindings = clause.namedBindings;
-		const elements =
-			bindings && isNamedImports(bindings) ? bindings.elements : [];
+		const elements = bindings && isNamedImports(bindings) ? bindings.elements : [];
 		const isTypeOnly =
 			clause.phaseModifier === SyntaxKind.TypeKeyword ||
-			(!clause.name &&
-				elements.length > 0 &&
-				elements.every((e) => e.isTypeOnly));
+			(!clause.name && elements.length > 0 && elements.every((e) => e.isTypeOnly));
 		if (bindings && isNamespaceImport(bindings)) {
 			return { specifier, isTypeOnly, bindings: NAMESPACE };
 		}
@@ -83,8 +78,7 @@ function describeImport(specifier: string, parent: Node): ModuleImport {
 			specifier,
 			isTypeOnly:
 				parent.isTypeOnly ||
-				(clause.elements.length > 0 &&
-					clause.elements.every((e) => e.isTypeOnly)),
+				(clause.elements.length > 0 && clause.elements.every((e) => e.isTypeOnly)),
 			bindings: {
 				kind: "named",
 				names: clause.elements.map((e) => (e.propertyName ?? e.name).text),
@@ -92,10 +86,7 @@ function describeImport(specifier: string, parent: Node): ModuleImport {
 		};
 	}
 
-	if (
-		isExternalModuleReference(parent) &&
-		isImportEqualsDeclaration(parent.parent)
-	) {
+	if (isExternalModuleReference(parent) && isImportEqualsDeclaration(parent.parent)) {
 		return {
 			specifier,
 			isTypeOnly: parent.parent.isTypeOnly,
@@ -108,9 +99,7 @@ function describeImport(specifier: string, parent: Node): ModuleImport {
 		return {
 			specifier,
 			isTypeOnly: true,
-			bindings: qualifier
-				? { kind: "named", names: [leftmostName(qualifier)] }
-				: NAMESPACE,
+			bindings: qualifier ? { kind: "named", names: [leftmostName(qualifier)] } : NAMESPACE,
 		};
 	}
 
