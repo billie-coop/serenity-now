@@ -67,8 +67,6 @@ It isn't a build tool (use Nx, Turborepo or Moon for task running and caching), 
 
    It installs the `serenity-now` command. Versions up to 0.3.1 were published as `serenity-now`, which is deprecated; switch to `@billie-coop/serenity-now`.
 
-   If your package manager only installs releases older than a minimum age (Bun's `minimumReleaseAge` in `bunfig.toml`, pnpm's `minimumReleaseAge`), a release newer than that won't install. Wait it out, or let it through while it's new: in Bun, add `"@billie-coop/serenity-now"` to `minimumReleaseAgeExcludes` (pnpm: `minimumReleaseAgeExclude`), and take it out again once the release is old enough.
-
    ```json
    {
      "scripts": {
@@ -77,6 +75,17 @@ It isn't a build tool (use Nx, Turborepo or Moon for task running and caching), 
      }
    }
    ```
+
+   If your package manager only installs releases older than a minimum age (Bun's `minimumReleaseAge`, pnpm's `minimumReleaseAge`), a serenity-now release newer than that won't install. Wait it out, or let serenity-now through while it's new:
+
+   ```toml
+   # bunfig.toml
+   [install]
+   minimumReleaseAge = 604800 # seconds: a week
+   minimumReleaseAgeExcludes = ["@billie-coop/serenity-now"]
+   ```
+
+   (pnpm: `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.) The exclusion lets every serenity-now release through, so take it out again once the version you pinned is older than the minimum age.
 
 ## What sync changes
 
@@ -458,6 +467,7 @@ This is what changes:
 - **Test-only imports go in `devDependencies`**, not `dependencies` (see [`testPatterns`](#testpatterns)).
 - **No private dependencies.** A published package whose code imports a `"private": true` workspace package fails the run: installing it from npm would fail, since the private one isn't there. Bundle the private package into the published one and list it in `devDependencies` (sync leaves it there), or publish it.
 - **Its exports are its public API**, so `detect-unused-exports` doesn't flag them.
+- **It can't be private.** A `"private": true` package whose workspace type is published stops the run, since npm won't publish it. Give it a workspace type of its own, before the published one.
 
 ### Vite, vp and Vitest
 

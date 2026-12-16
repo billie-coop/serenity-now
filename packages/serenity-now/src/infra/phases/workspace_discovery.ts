@@ -111,10 +111,9 @@ export const discoverWorkspace = Effect.fnUntraced(function* (
 		}
 
 		// First match in config order wins, so specific patterns go before catch-alls.
-		const typeConfig = patterns.find((p) =>
-			p.matches(relativeRoot),
-		)?.typeConfig;
-		if (!typeConfig) {
+		const matched = patterns.find((p) => p.matches(relativeRoot));
+		const typeConfig = matched?.typeConfig;
+		if (!matched || !typeConfig) {
 			problems.push(
 				`${name} (${relativeRoot}) doesn't match any "workspaceTypes" pattern (add one, or list it in "ignoreProjects")`,
 			);
@@ -127,6 +126,12 @@ export const discoverWorkspace = Effect.fnUntraced(function* (
 		) {
 			problems.push(
 				`${name} (${relativeRoot}) must be named with the prefix "${typeConfig.enforceNamePrefix}"`,
+			);
+		}
+
+		if (typeConfig.published && packageJson.private === true) {
+			problems.push(
+				`${name} (${relativeRoot}) is "private": true, but its workspace type "${matched.pattern}" sets "published": true, and npm won't publish a private package. Give it a workspace type of its own (an exact key before "${matched.pattern}"), or remove "private"`,
 			);
 		}
 
