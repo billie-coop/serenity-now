@@ -57,7 +57,7 @@ export const CONFIG_TEMPLATE = `{
 	// "syncCommand": "bun run sync",
 
 	// The export condition naming each export's source in a published package's
-	// package.json; tsconfig customConditions must include it.
+	// package.json. Sync adds it to customConditions in the projects that import one.
 	// "sourceCondition": "@billie-coop/source",
 }
 `;

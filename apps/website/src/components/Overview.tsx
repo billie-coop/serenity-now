@@ -71,7 +71,8 @@ const THREE_FILES = [
 	{
 		file: "apps/mobile/tsconfig.json",
 		code: `"paths": {
-  "@example/utils": ["../../packages/utils/src/index.ts"]
+  "@example/utils": ["../../packages/utils/src/index.ts"],
+  "@example/utils/*": ["../../packages/utils/src/*"]
 },
 "references": [{ "path": "../../packages/utils" }]`,
 	},
