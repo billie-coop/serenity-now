@@ -269,6 +269,24 @@ describe("workspace discovery", () => {
 		]);
 	});
 
+	it("rejects a private package whose workspace type is published", async () => {
+		const fs = repoFs({
+			"packages/fixture/package.json": { name: "fixture", private: true },
+			"packages/fixture/tsconfig.json": "{}",
+			"packages/lib/package.json": { name: "lib" },
+			"packages/lib/tsconfig.json": "{}",
+		});
+		const problems = await problemsOf(
+			fs,
+			makeConfig({
+				workspaceTypes: { "packages/*": { ...SHARED, published: true } },
+			}),
+		);
+		expect(problems).toEqual([
+			'fixture (packages/fixture) is "private": true, but its workspace type "packages/*" sets "published": true, and npm won\'t publish a private package. Give it a workspace type of its own (an exact key before "packages/*"), or remove "private"',
+		]);
+	});
+
 	it("rejects a package.json that isn't an object", async () => {
 		const fs = repoFs({ "apps/arr/package.json": "[]" });
 		const problems = await problemsOf(fs);

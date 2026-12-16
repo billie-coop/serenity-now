@@ -67,8 +67,6 @@ It isn't a build tool (use Nx, Turborepo or Moon for task running and caching), 
 
    It installs the `serenity-now` command. Versions up to 0.3.1 were published as `serenity-now`, which is deprecated; switch to `@billie-coop/serenity-now`.
 
-   If your package manager only installs releases older than a minimum age (Bun's `minimumReleaseAge` in `bunfig.toml`, pnpm's `minimumReleaseAge`), a release newer than that won't install. Wait it out, or let it through while it's new: in Bun, add `"@billie-coop/serenity-now"` to `minimumReleaseAgeExcludes` (pnpm: `minimumReleaseAgeExclude`), and take it out again once the release is old enough.
-
    ```json
    {
      "scripts": {
@@ -458,6 +456,7 @@ This is what changes:
 - **Test-only imports go in `devDependencies`**, not `dependencies` (see [`testPatterns`](#testpatterns)).
 - **No private dependencies.** A published package whose code imports a `"private": true` workspace package fails the run: installing it from npm would fail, since the private one isn't there. Bundle the private package into the published one and list it in `devDependencies` (sync leaves it there), or publish it.
 - **Its exports are its public API**, so `detect-unused-exports` doesn't flag them.
+- **It can't be private.** A `"private": true` package whose workspace type is published stops the run, since npm won't publish it. Give it a workspace type of its own, before the published one.
 
 ### Vite, vp and Vitest
 
@@ -484,6 +483,68 @@ export default defineConfig({
 ```
 
 To run a script against source with Node (22.18 or later strips types itself) or tsx, pass `--conditions=@billie-coop/source`.
+
+Without the condition, these tools look for `dist/`; [Common issues](#common-issues) shows the errors they give.
+
+## Common issues
+
+The errors you'll see when something's off, and the fix for each. Most come from [published libraries](#published-libraries): their `exports` point at `dist/`, which a fresh checkout doesn't have, so every tool that resolves imports needs the [source condition](#sourcecondition). A stale `dist/` left over from a build can hide this locally, until CI or a fresh clone fails.
+
+### Vite, Vitest or another bundler can't find a workspace package
+
+```text
+Error: Failed to resolve entry for package "@myorg/core". The package may have incorrect main/module/exports specified in its package.json.
+```
+
+```text
+Error: [vite+]: Rolldown failed to resolve import "@myorg/core" from "apps/web/src/main.ts".
+```
+
+The first is Vitest, the second a Vite build (the wording varies with the Vite version). Bundlers resolve imports themselves and ignore tsconfig, so `customConditions` doesn't reach them: without the condition they follow `exports` to `dist/`. Add it to their resolve conditions: for Vite and Vitest, `resolve.conditions` and `ssr.resolve.conditions` (see [Vite, vp and Vitest](#vite-vp-and-vitest)); for esbuild, `conditions`; for webpack, `resolve.conditionNames`; for `bun build`, `--conditions`. Keep the tool's default conditions after it.
+
+### A Node or tsx script can't find `dist/`
+
+```text
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/repo/node_modules/@myorg/core/dist/index.js' imported from /repo/scripts/release.ts
+```
+
+Node follows `exports` to `dist/` too. Run it with `--conditions=@billie-coop/source` (Node, or tsx), or set `NODE_OPTIONS=--conditions=@billie-coop/source`.
+
+### `tsc` can't find a workspace package
+
+```text
+src/index.ts(1,24): error TS2307: Cannot find module '@myorg/core' or its corresponding type declarations.
+```
+
+- Right after a sync added the dependency: run your package manager's install, so the package is linked into `node_modules`. TypeScript finds a published package through `node_modules`, not `paths`.
+- Otherwise the tsconfig that `tsc` used doesn't have the condition in `compilerOptions.customConditions`. Sync sets it in each project's `tsconfig.json` and checks the other tsconfig files in the project, but not one a tool brings along from elsewhere.
+
+### A nested tsconfig stops the run
+
+```text
+✗ These tsconfig files import packages that name their source with the "@billie-coop/source" condition, but their compilerOptions.customConditions doesn't include it. serenity-now only writes a project's tsconfig.json, so add it to them (or to a file they extend)
+  - /repo/apps/website/tsconfig.app.json
+```
+
+A tsconfig serenity-now reads but never writes, like Vite's `tsconfig.app.json` or a standalone `convex/tsconfig.json`, imports a published package. Add `"customConditions": ["@billie-coop/source"]` to its `compilerOptions`, or to a file it `extends`.
+
+### A tsconfig option TypeScript 7 removed
+
+```text
+✗ TypeScript configuration errors
+  - /repo/apps/web/tsconfig.json: TS5102: Option 'baseUrl' has been removed. Please remove it from your configuration.
+```
+
+serenity-now reads tsconfig files with TypeScript 7, which removed `baseUrl`, `moduleResolution: "node"` and a few other options. Remove `baseUrl` (`paths` are relative to the tsconfig file without it), and use `"moduleResolution": "bundler"` or `"nodenext"`.
+
+### A published package depends on a private one
+
+```text
+✗ Published packages can't depend on private workspace packages
+  - @myorg/core depends on @myorg/test-data, which is private, so installing @myorg/core from npm will fail. Bundle @myorg/test-data into @myorg/core and move it to devDependencies, or publish it.
+```
+
+If only tests import it, they're probably not matched by [`testPatterns`](#testpatterns), whose imports go in `devDependencies` on their own.
 
 ## Requirements
 
