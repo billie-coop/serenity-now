@@ -4,23 +4,23 @@
 	"targets": {
 		"docs": {
 			"production": {
-				"version": "0.6.0",
-				"tag": "v0.6.0",
-				"commit": "48f54f67dde7b2d97e4518721d12da3e2cc53bd1",
-				"deployedAt": "2026-12-16T19:03:08.103Z",
+				"version": "0.7.0",
+				"tag": "v0.7.0",
+				"commit": "d8015f8d257f38a7bb56be8637ee36176a68b996",
+				"deployedAt": "2026-12-16T20:46:44.249Z",
 				"by": "stephenlaughton",
-				"run": "https://github.com/billie-coop/serenity-now/actions/runs/49879288561",
+				"run": "https://github.com/billie-coop/serenity-now/actions/runs/49900842831",
 				"rollback": false
 			}
 		},
 		"npm": {
 			"production": {
-				"version": "0.6.0",
-				"tag": "v0.6.0",
-				"commit": "48f54f67dde7b2d97e4518721d12da3e2cc53bd1",
-				"deployedAt": "2026-12-16T19:02:55.261Z",
+				"version": "0.7.0",
+				"tag": "v0.7.0",
+				"commit": "d8015f8d257f38a7bb56be8637ee36176a68b996",
+				"deployedAt": "2026-12-16T20:46:33.163Z",
 				"by": "stephenlaughton",
-				"run": "https://github.com/billie-coop/serenity-now/actions/runs/49879288561",
+				"run": "https://github.com/billie-coop/serenity-now/actions/runs/49900842831",
 				"rollback": false
 			}
 		}
