@@ -13,11 +13,24 @@ bun run verify      # check, typecheck, test, build: run before a PR
 bun run check       # vp check: Oxlint and Oxfmt (check:fix to fix)
 bun run typecheck   # tsc -b
 bun run test        # vp test (Vitest, on Node)
-bun run build       # vp pack (tsdown) to dist/, then the docs site
+bun run build       # vp pack (tsdown) to packages/serenity-now/dist, then the docs site
 bun run cli --help  # the CLI from source, on Node through tsx
 ```
 
 The CLI and tests run on Node, not Bun: the TypeScript 7 API fails under Bun.
+
+## Layout
+
+A private root holds the workspaces, like the co-op's other repos (charlotte,
+space-elevator). Run the commands above from the root.
+
+- `packages/serenity-now`: the published `@billie-coop/serenity-now` package.
+  Its `package.json` carries only the package's own fields; repo scripts and
+  tooling live in the root `package.json`. Paths below (`src/`, `docs/`) are
+  relative to it. `example/` is a demo monorepo to run the built CLI on.
+- `apps/website`: the docs site, which renders the package's README.
+- Root: `vite.config.ts` (lint, format, the test project list), the solution
+  `tsconfig.json`, `.charlotte/`, `CHANGELOG.md` and `notes/`.
 
 ## Project Philosophy
 
@@ -152,6 +165,6 @@ charlotte releases itself. The config, change files and deploy records live in
   `docs.yml` at the tag and waits). charlotte records each deploy in
   `.charlotte/deploys/serenity-now.json` on main; deploy only through
   `charlotte deploy`, or the record goes stale. vp check skips that folder
-  (`vite.config.ts`), since charlotte writes it.
+  (the root `vite.config.ts`), since charlotte writes it.
 - `bun run charlotte status` shows the version, the next release and the
   pending change files.

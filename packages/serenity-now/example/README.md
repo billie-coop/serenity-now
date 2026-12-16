@@ -18,7 +18,7 @@ example/
 
 ## Testing
 
-Build serenity-now (`npm run build` in the repo root), then from the example directory run:
+Build serenity-now (`bun run build` in the repo root, which builds `packages/serenity-now/dist`), then from this directory run:
 
 ```bash
 node ../dist/cli.js --dry-run   # see what would change

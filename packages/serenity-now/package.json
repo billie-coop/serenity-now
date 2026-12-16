@@ -1,0 +1,56 @@
+{
+	"name": "@billie-coop/serenity-now",
+	"version": "0.6.0",
+	"description": "Keeps TypeScript monorepo workspace dependencies, tsconfig paths and project references in sync with your imports",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"bin": "./dist/cli.js",
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		}
+	},
+	"scripts": {
+		"build": "vp pack",
+		"test": "vp test"
+	},
+	"keywords": [
+		"monorepo",
+		"workspace",
+		"dependencies",
+		"typescript",
+		"tsconfig",
+		"package-json"
+	],
+	"homepage": "https://billie-coop.github.io/serenity-now/",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/billie-coop/serenity-now.git",
+		"directory": "packages/serenity-now"
+	},
+	"bugs": {
+		"url": "https://github.com/billie-coop/serenity-now/issues"
+	},
+	"engines": {
+		"node": ">=22.17.0"
+	},
+	"dependencies": {
+		"effect": "4.1.6",
+		"jsonc-parser": "3.3.1",
+		"picomatch": "4.0.7",
+		"typescript": "7.0.2"
+	},
+	"devDependencies": {
+		"@types/node": "24.12.3",
+		"@types/picomatch": "4.0.3",
+		"vite-plus": "1.8.0"
+	}
+}

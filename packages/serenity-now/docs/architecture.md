@@ -27,7 +27,7 @@ A short map of the code for contributors.
   - `process/`: the Node `CommandRunner`, which runs `formatCommand` through the shell.
 - `src/interface/cli/`: argument parsing (`node:util` `parseArgs`, built from `src/docs/content.ts`), help, the command runner and output formatters.
 - `src/test_support/`: shared test helpers (in-memory filesystem and capturing logger layers, `runWith`, temp repos). Excluded from the build.
-- `website/`: the docs site (Vite + React), a Bun workspace so its dependencies never ship with serenity-now. The Docs view renders the root `README.md`, and the command cards come from `src/docs/content.ts`, so both stay in step with the CLI. The terminal demos in `website/src/demos.ts` are captured CLI output from `example/` and need updating when output formats change. `bun run dev` at the root runs it with hot reload, including edits to the README and `content.ts`; `.github/workflows/docs.yml` deploys it to GitHub Pages at each release, through charlotte, so the site matches what's on npm.
+- `apps/website/` (at the repo root): the docs site (Vite + React), a Bun workspace so its dependencies never ship with serenity-now. The Docs view renders this package's `README.md`, and the command cards come from `src/docs/content.ts`, so both stay in step with the CLI. The terminal demos in `apps/website/src/demos.ts` are captured CLI output from `example/` and need updating when output formats change. `bun run dev` at the root runs it with hot reload, including edits to the README and `content.ts`; `.github/workflows/docs.yml` deploys it to GitHub Pages at each release, through charlotte, so the site matches what's on npm.
 
 ## Effect
 

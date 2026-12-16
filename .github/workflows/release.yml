@@ -1,6 +1,6 @@
 name: Release
 
-# Releases @billie-coop/serenity-now, the package in the repo root, with
+# Releases @billie-coop/serenity-now, the package in packages/serenity-now, with
 # charlotte (@billie-coop/charlotte, a devDependency: bun run charlotte),
 # through charlotte's release action.
 # Pull requests carry change files in .charlotte/changes; this workflow turns
