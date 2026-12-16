@@ -20,12 +20,12 @@
 	],
 	"scripts": {
 		"dev": "bun run --filter website dev",
-		"check": "biome check .",
-		"check:fix": "biome check --write .",
+		"check": "vp check",
+		"check:fix": "vp check --fix",
 		"typecheck": "tsc -b",
 		"test": "vp test",
 		"build": "vp pack && bun run --filter website build",
-		"verify": "biome check . && tsc -b && vp test && bun run build",
+		"verify": "vp check && tsc -b && vp test && bun run build",
 		"cli": "tsx src/cli.ts",
 		"charlotte": "charlotte"
 	},
@@ -59,7 +59,6 @@
 	},
 	"devDependencies": {
 		"@billie-coop/charlotte": "0.2.1",
-		"@biomejs/biome": "2.4.14",
 		"@types/node": "24.12.3",
 		"@types/picomatch": "4.0.3",
 		"tsx": "4.23.15",

@@ -4,7 +4,6 @@
 			"WebSearch",
 			"Bash(mkdir:*)",
 			"Bash(npx tsc *)",
-			"Bash(npx biome *)",
 			"Bash(npx vitest *)",
 			"Bash(npx tsup *)",
 			"Bash(git diff *)",

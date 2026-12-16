@@ -366,7 +366,7 @@ The repo uses [mise](https://mise.jdx.dev) to pin Node and Bun (`mise.toml`), an
 ```bash
 bun install
 bun run verify         # everything CI runs: check, typecheck, test, build
-bun run check          # biome
+bun run check          # vp check: Oxlint and Oxfmt
 bun run typecheck      # tsc -b
 bun run test           # vitest, through vp test
 bun run build          # bundle the CLI to dist/ with vp pack, and build the docs site

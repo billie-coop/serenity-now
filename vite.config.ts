@@ -15,4 +15,23 @@ export default defineConfig({
 		dts: true,
 		fixedExtension: false,
 	},
+	// example/ is a fixture repo the tests run on; charlotte writes .charlotte/deploys
+	lint: {
+		ignorePatterns: ["example/**", ".charlotte/deploys/**"],
+	},
+	// Formatting as Biome did it: Biome's defaults, and only the files it formatted
+	fmt: {
+		useTabs: true,
+		printWidth: 80,
+		sortPackageJson: false,
+		ignorePatterns: [
+			"example/**",
+			".charlotte/deploys/**",
+			"**/*.md",
+			"**/*.yml",
+			"**/*.yaml",
+			"**/*.toml",
+			"**/*.html",
+		],
+	},
 });

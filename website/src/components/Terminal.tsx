@@ -43,7 +43,7 @@ function DemoBody({ demo }: { demo: Demo }) {
 					<span className="text-(--site-text)">{demo.command}</span>
 				</div>
 				{demo.output.split("\n").map((line, i) => (
-					// biome-ignore lint/suspicious/noArrayIndexKey: static output, lines repeat
+					// Index keys: static output, and lines repeat
 					<div key={i} className={lineClass(line)}>
 						{line || " "}
 					</div>
