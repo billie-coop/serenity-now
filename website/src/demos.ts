@@ -1,7 +1,7 @@
 /**
  * Terminal demos for the overview page. The output is real serenity-now
- * output from the repo's example/ monorepo (colors dropped, the config path
- * shortened), so keep it in step with the CLI when output formats change.
+ * output from the repo's example/ monorepo (colors dropped), so keep it in
+ * step with the CLI when output formats change.
  */
 
 export interface Demo {
@@ -13,16 +13,6 @@ export interface Demo {
 	output: string;
 	exitCode: number;
 }
-
-const header = `═══ Loading Configuration ═══
-Loading config from ~/acme/serenity-now.config.jsonc
-
-═══ Discovering Workspace ═══
-→ Found 5 projects
-
-═══ Analyzing Sources ═══
-→ Scanned 5 files in 5 projects
-`;
 
 export const DEMOS: Demo[] = [
 	{
@@ -36,12 +26,7 @@ export const DEMOS: Demo[] = [
 			],
 		},
 		command: "npx @billie-coop/serenity-now",
-		output: `${header}
-═══ Resolving Dependency Graph ═══
-→ 5 projects, 8 workspace dependencies
-
-═══ Updating Files ═══
-→ Updated 2 file(s)
+		output: `→ 5 projects, 5 files, 8 workspace dependencies
 @example/mobile: apps/mobile/package.json
   + dependencies["@example/utils"] = "workspace:*"
 @example/mobile: apps/mobile/tsconfig.json
@@ -64,12 +49,7 @@ export const DEMOS: Demo[] = [
 			lines: [`- import { ApiClient } from "@example/api-client";`],
 		},
 		command: "npx @billie-coop/serenity-now",
-		output: `${header}
-═══ Resolving Dependency Graph ═══
-→ 5 projects, 6 workspace dependencies
-
-═══ Updating Files ═══
-→ Updated 2 file(s)
+		output: `→ 5 projects, 5 files, 6 workspace dependencies
 @example/web: apps/web/package.json
   - dependencies["@example/api-client"] (not imported)
 @example/web: apps/web/tsconfig.json
@@ -101,9 +81,7 @@ export const DEMOS: Demo[] = [
 		id: "health",
 		label: "Health report",
 		command: "npx @billie-coop/serenity-now health",
-		output: `${header}
-═══ Resolving Dependency Graph ═══
-→ 5 projects, 7 workspace dependencies
+		output: `→ 5 projects, 5 files, 7 workspace dependencies
 
 ═══ Health Report ═══
 ✓ No circular dependencies
@@ -128,9 +106,7 @@ Most depended-upon packages:
 			lines: [`+ import { Button } from "@example/ui";`],
 		},
 		command: "npx @billie-coop/serenity-now",
-		output: `${header}
-═══ Resolving Dependency Graph ═══
-→ 5 projects, 9 workspace dependencies
+		output: `→ 5 projects, 5 files, 8 workspace dependencies
 ✗ Found 1 circular dependency cycle(s):
   @example/utils → @example/ui → @example/utils
 Use --force to sync anyway.`,
