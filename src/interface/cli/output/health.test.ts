@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { DiamondPattern } from "../../../core/types.js";
-import { makeGraph, makeInventory, makeProject } from "../../../test_support/builders.js";
+import {
+	makeGraph,
+	makeInventory,
+	makeProject,
+} from "../../../test_support/builders.js";
 import { formatHealthReport } from "./health.js";
 
 const inventory = makeInventory([
@@ -50,10 +54,14 @@ describe("formatHealthReport", () => {
 		const lines = formatHealthReport(graph);
 		expect(lines).toContain("Circular dependencies (1):");
 		expect(lines).toContain("  - ui → utils → ui");
-		expect(lines).toContain("Diamond dependencies (1, excluding universal utilities):");
+		expect(lines).toContain(
+			"Diamond dependencies (1, excluding universal utilities):",
+		);
 		expect(lines).toContain("    - app: direct and via ui");
 		expect(lines).toContain("  ui: 1 (universal utility, expected)");
-		expect(lines).toContain("Shared packages no project depends on (1): orphan");
+		expect(lines).toContain(
+			"Shared packages no project depends on (1): orphan",
+		);
 		expect(lines).toContain("Not scanned (left untouched by sync): orphan");
 	});
 });

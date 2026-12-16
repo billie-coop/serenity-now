@@ -1,7 +1,13 @@
 import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { nodeFileSystemLayer, nodePackageJsonFinderLayer } from "./infra/fs/node_fs.js";
-import { type CapturingLogger, createCapturingLogger } from "./test_support/logger.js";
+import {
+	nodeFileSystemLayer,
+	nodePackageJsonFinderLayer,
+} from "./infra/fs/node_fs.js";
+import {
+	type CapturingLogger,
+	createCapturingLogger,
+} from "./test_support/logger.js";
 import {
 	createTempRepo,
 	monorepo,
@@ -33,7 +39,13 @@ function sync(repo: TempRepo, logger: CapturingLogger, dryRun: boolean) {
 	return Effect.runPromise(
 		analyzeWorkspace(options, { includeExports: false }).pipe(
 			Effect.flatMap((workspace) => syncFiles(workspace, options)),
-			Effect.provide(Layer.mergeAll(nodeFileSystemLayer, nodePackageJsonFinderLayer, logger.layer)),
+			Effect.provide(
+				Layer.mergeAll(
+					nodeFileSystemLayer,
+					nodePackageJsonFinderLayer,
+					logger.layer,
+				),
+			),
 		),
 	);
 }
@@ -52,7 +64,9 @@ describe("analyzeWorkspace and syncFiles", () => {
 			"Resolving Dependency Graph",
 			"Updating Files",
 		]);
-		expect(logger.messages.info).toContain("→ 2 projects, 1 workspace dependencies");
+		expect(logger.messages.info).toContain(
+			"→ 2 projects, 1 workspace dependencies",
+		);
 		expect(result.fileChanges.map((c) => c.projectId)).toContain("web");
 		expect(repo.readJson("apps/web/package.json").dependencies).toEqual({
 			"@x/ui": "workspace:*",

@@ -28,7 +28,9 @@ export const resolveGraph = Effect.fnUntraced(function* (
 
 	for (const dep of config.defaultDependencies) {
 		if (!inventory.projects[dep]) {
-			problems.push(`defaultDependencies contains "${dep}", which is not a workspace package`);
+			problems.push(
+				`defaultDependencies contains "${dep}", which is not a workspace package`,
+			);
 		}
 	}
 	yield* failIfProblems("Invalid configuration", problems);
@@ -63,7 +65,10 @@ export const resolveGraph = Effect.fnUntraced(function* (
 
 			const entry = analysis.entryPoints[depId];
 			if (entry?.status !== "resolved") {
-				unreferenceable.set(depId, entry?.reason ?? "no entry point information");
+				unreferenceable.set(
+					depId,
+					entry?.reason ?? "no entry point information",
+				);
 				return;
 			}
 			if (dependency.tsconfigPath && !analysis.composite[depId]) {
@@ -135,7 +140,10 @@ function detectCycles(projects: Record<string, ResolvedProject>): Cycle[] {
 }
 
 /** Every project reachable from `projectId` (excluding itself unless in a cycle). */
-function reachableFrom(projectId: string, projects: Record<string, ResolvedProject>): Set<string> {
+function reachableFrom(
+	projectId: string,
+	projects: Record<string, ResolvedProject>,
+): Set<string> {
 	const reached = new Set<string>();
 	const pending = Object.keys(projects[projectId]?.dependencies ?? {});
 	while (pending.length > 0) {
@@ -155,7 +163,10 @@ function detectDiamonds(
 	projects: Record<string, ResolvedProject>,
 	config: SyncConfig,
 ): DiamondPattern[] {
-	const universal = new Set([...config.universalUtilities, ...config.defaultDependencies]);
+	const universal = new Set([
+		...config.universalUtilities,
+		...config.defaultDependencies,
+	]);
 	const reachCache = new Map<string, Set<string>>();
 	const reach = (id: string) => {
 		let reached = reachCache.get(id);
@@ -170,13 +181,17 @@ function detectDiamonds(
 	for (const [projectId, project] of Object.entries(projects)) {
 		const direct = Object.keys(project.dependencies).sort();
 		for (const dep of direct) {
-			const through = direct.filter((other) => other !== dep && reach(other).has(dep));
+			const through = direct.filter(
+				(other) => other !== dep && reach(other).has(dep),
+			);
 			if (through.length > 0) {
 				diamonds.push({
 					projectId,
 					directDependency: dep,
 					transitiveThrough: through,
-					pattern: universal.has(dep) ? "universal-utility" : "incomplete-abstraction",
+					pattern: universal.has(dep)
+						? "universal-utility"
+						: "incomplete-abstraction",
 				});
 			}
 		}

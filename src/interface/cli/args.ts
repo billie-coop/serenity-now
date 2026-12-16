@@ -19,12 +19,15 @@ export class UsageError extends Schema.TaggedError<UsageError>()("UsageError", {
 	message: Schema.String,
 }) {}
 
-const PARSE_OPTIONS: NonNullable<ParseArgsConfig["options"]> = Object.fromEntries(
-	DOCS.options.map((opt) => [
-		opt.name,
-		"short" in opt ? { type: opt.type, short: opt.short } : { type: opt.type },
-	]),
-);
+const PARSE_OPTIONS: NonNullable<ParseArgsConfig["options"]> =
+	Object.fromEntries(
+		DOCS.options.map((opt) => [
+			opt.name,
+			"short" in opt
+				? { type: opt.type, short: opt.short }
+				: { type: opt.type },
+		]),
+	);
 
 export const parseCliArgs = Effect.fnUntraced(function* (
 	argv: string[],

@@ -54,7 +54,9 @@ export function planPackageJson(
 	for (const name of [...desired].sort()) {
 		if (name in peerDependencies) continue;
 		const field = name in devDependencies ? "devDependencies" : "dependencies";
-		const existing = (field === "devDependencies" ? devDependencies : dependencies)[name];
+		const existing = (
+			field === "devDependencies" ? devDependencies : dependencies
+		)[name];
 		if (existing === version) continue;
 		plan.edits.push({
 			path: [field, name],
@@ -95,8 +97,12 @@ export function planTsconfig(
 	const desired = new Set(deps.map((d) => d.dependency.id));
 
 	// paths
-	const compilerOptions = isJsonObject(doc.compilerOptions) ? doc.compilerOptions : {};
-	const paths = isJsonObject(compilerOptions.paths) ? compilerOptions.paths : {};
+	const compilerOptions = isJsonObject(doc.compilerOptions)
+		? doc.compilerOptions
+		: {};
+	const paths = isJsonObject(compilerOptions.paths)
+		? compilerOptions.paths
+		: {};
 	for (const key of Object.keys(paths)) {
 		const base = key.replace(/\/\*$/, "");
 		if (inventory.projects[base] && !desired.has(base)) {
@@ -114,7 +120,10 @@ export function planTsconfig(
 		const depDir = posix(relative(tsconfigDir, dep.dependency.root));
 		const entries: Array<[string, string[]]> = [
 			[dep.dependency.id, [posix(join(depDir, dep.entryPoint))]],
-			[`${dep.dependency.id}/*`, [posix(join(depDir, dirname(dep.entryPoint), "*"))]],
+			[
+				`${dep.dependency.id}/*`,
+				[posix(join(depDir, dirname(dep.entryPoint), "*"))],
+			],
 		];
 		for (const [key, value] of entries) {
 			if (jsonEqual(paths[key], value)) continue;
@@ -131,7 +140,9 @@ export function planTsconfig(
 	}
 
 	// references
-	const currentRefs = Array.isArray(doc.references) ? doc.references.filter(isJsonObject) : [];
+	const currentRefs = Array.isArray(doc.references)
+		? doc.references.filter(isJsonObject)
+		: [];
 	const workspaceRootFor = (refPath: string): string | undefined => {
 		const target = resolve(tsconfigDir, refPath);
 		return Object.values(inventory.projects).find(
@@ -164,10 +175,14 @@ export function planTsconfig(
 	}
 	const nextRefs: JsonValue[] = [
 		...otherRefs,
-		...[...workspaceRefs.values()].sort((a, b) => String(a.path).localeCompare(String(b.path))),
+		...[...workspaceRefs.values()].sort((a, b) =>
+			String(a.path).localeCompare(String(b.path)),
+		),
 	];
 	const refsChanged =
-		doc.references === undefined ? nextRefs.length > 0 : !jsonEqual(doc.references, nextRefs);
+		doc.references === undefined
+			? nextRefs.length > 0
+			: !jsonEqual(doc.references, nextRefs);
 	if (refsChanged) {
 		plan.edits.push({ path: ["references"], value: nextRefs });
 	}
@@ -192,7 +207,11 @@ function planTemplate(
 		projectDir: basename(relativeRoot),
 	}) as JsonObject;
 
-	const walk = (tmpl: JsonObject, cur: JsonValue | undefined, path: string[]): void => {
+	const walk = (
+		tmpl: JsonObject,
+		cur: JsonValue | undefined,
+		path: string[],
+	): void => {
 		for (const [key, value] of Object.entries(tmpl)) {
 			const existing = isJsonObject(cur) ? cur[key] : undefined;
 			if (isJsonObject(value) && isJsonObject(existing)) {
@@ -219,7 +238,9 @@ function substitute(value: JsonValue, vars: Record<string, string>): JsonValue {
 	}
 	if (Array.isArray(value)) return value.map((v) => substitute(v, vars));
 	if (isJsonObject(value)) {
-		return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, vars)]));
+		return Object.fromEntries(
+			Object.entries(value).map(([k, v]) => [k, substitute(v, vars)]),
+		);
 	}
 	return value;
 }

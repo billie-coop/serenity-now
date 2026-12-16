@@ -30,11 +30,23 @@ export function formatSyncResult(
 	const count = result.fileChanges.length;
 	lines.push("", "═══ Summary ═══", `  Projects scanned: ${mode.projectCount}`);
 	if (mode.dryRun) {
-		lines.push(`  Files to modify: ${count}`, "", "✨ Dry run complete (no files modified).");
+		lines.push(
+			`  Files to modify: ${count}`,
+			"",
+			"✨ Dry run complete (no files modified).",
+		);
 	} else if (count > 0) {
-		lines.push(`  Files modified: ${count}`, "", `✅ Updated ${count} file(s).`);
+		lines.push(
+			`  Files modified: ${count}`,
+			"",
+			`✅ Updated ${count} file(s).`,
+		);
 	} else {
-		lines.push("  Files modified: 0", "", "✅ All dependencies are already in sync!");
+		lines.push(
+			"  Files modified: 0",
+			"",
+			"✅ All dependencies are already in sync!",
+		);
 	}
 	return lines;
 }
