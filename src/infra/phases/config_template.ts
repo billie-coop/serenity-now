@@ -8,19 +8,22 @@ export const CONFIG_TEMPLATE = `{
 	// Every workspace project must match a pattern; the first match wins.
 	"workspaceTypes": {
 		"apps/*": {
-			"type": "app" // "app" or "shared-package"
+			"type": "app", // "app" or "shared-package"
+			// A label for your own reference (mobile, db, marketing, plugin, ui,
+			// website, library or other); it doesn't change what sync does.
 			// "subType": "website",
 			// "enforceNamePrefix": "@mycompany/",
 			// "packageJsonTemplate": { "private": true },
-			// "tsconfigTemplate": { "extends": "../../tsconfig.base.json" },
-			// "requiresTsconfig": false // for projects without TypeScript
+			// "tsconfigTemplate": { "extends": "../../tsconfig.options.json" },
+			// "requiresTsconfig": false, // for projects without TypeScript
 		},
 		"packages/*": {
-			"type": "shared-package"
-			// "published": true, // published to npm: its exports are its public API
-			// "build": { "outDir": "dist", "rootDir": "src" } // bundler output built from src/
-		}
-	}
+			"type": "shared-package",
+			// Published to npm: its exports are its public API, and each names its
+			// source with the "@billie-coop/source" condition (see sourceCondition).
+			// "published": true,
+		},
+	},
 
 	// Version written for workspace dependencies (default "workspace:*").
 	// npm workspaces don't support the workspace: protocol, so use "*" there.
@@ -51,6 +54,10 @@ export const CONFIG_TEMPLATE = `{
 	// "formatCommand": "vp fmt",
 
 	// The command --check tells you to run to fix drift.
-	// "syncCommand": "bun run sync"
+	// "syncCommand": "bun run sync",
+
+	// The export condition naming each export's source in a published package's
+	// package.json; tsconfig customConditions must include it.
+	// "sourceCondition": "@billie-coop/source",
 }
 `;

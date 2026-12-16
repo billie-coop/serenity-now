@@ -21,7 +21,7 @@ A short map of the code for contributors.
   - `typescript/`: the TS 7 API (`typescript/unstable/sync`).
     - `session.ts` loads configs and decides which files each project owns.
     - `imports.ts` and `exports.ts` read the AST and checker.
-    - `entry_point.ts` maps a package's declared entry point and subpath exports to their sources (through the workspace type's `build` dirs or a tsconfig's `outDir`).
+    - `entry_point.ts` finds a package's sources: from the source condition beside each export (published packages, and any that use it), otherwise its declared entry point and subpath exports, with build output in a tsconfig's `outDir` mapped back to its `rootDir`.
   - `json/`: JSONC parsing and comment-preserving edits.
   - `glob/`: the single glob matcher (picomatch) every pattern option uses.
   - `process/`: the Node `CommandRunner`, which runs `formatCommand` through the shell.

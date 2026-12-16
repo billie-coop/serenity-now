@@ -25,6 +25,15 @@ const REMOVED_KEYS: Record<string, string> = {
 		'top-level "enforceNamePrefix" was removed; set it per entry in "workspaceTypes"',
 };
 
+/** Workspace type options that were removed, and what replaced them. */
+const REMOVED_WORKSPACE_TYPE_KEYS: Record<string, string> = {
+	build:
+		'"build" was removed; name the source of each export in package.json with the source condition (see "sourceCondition")',
+};
+
+/** The export condition that names a package's source, by default. */
+export const DEFAULT_SOURCE_CONDITION = "@billie-coop/source";
+
 /**
  * Each schema says how to describe a wrong value: `expected` gives
  * `"<field>" must be <expected>`, and `problem` writes the whole sentence.
@@ -62,15 +71,6 @@ const WorkspaceTypeSchema = Schema.Struct({
 	tsconfigTemplate: Schema.optionalKey(JsonObjectSchema),
 	published: Schema.optionalKey(
 		Schema.Boolean.annotate({ expected: "a boolean" }),
-	),
-	build: Schema.optionalKey(
-		Schema.Struct({
-			outDir: Schema.String.annotate({ expected: "a string" }),
-			rootDir: Schema.String.annotate({ expected: "a string" }),
-		}).annotate({
-			problem: ((field) =>
-				`${field} must be an object with "outDir" and "rootDir"`) satisfies Problem,
-		}),
 	),
 }).annotate({
 	problem: ((field) => `${field} must be an object`) satisfies Problem,
@@ -118,6 +118,13 @@ const ConfigSchema = Schema.Struct({
 	syncCommand: Schema.optionalKey(
 		Schema.String.annotate({ expected: "a string" }),
 	),
+	sourceCondition: Schema.optionalKey(
+		Schema.String.annotate({ expected: "a non-empty string" }).check(
+			Schema.makeFilter((condition) => condition.length > 0, {
+				message: '"sourceCondition" must be a non-empty string',
+			}),
+		),
+	),
 }).annotate({
 	problem: (() => "the configuration must be a JSON object") satisfies Problem,
 });
@@ -145,7 +152,6 @@ export function validateConfig(raw: JsonValue): {
 			requiresTsconfig: entry.requiresTsconfig ?? true,
 			published: entry.published ?? false,
 		};
-		if (entry.build) config.build = { ...entry.build };
 		if (entry.subType !== undefined) config.subType = entry.subType;
 		if (typeof entry.enforceNamePrefix === "string") {
 			config.enforceNamePrefix = entry.enforceNamePrefix;
@@ -181,6 +187,7 @@ export function validateConfig(raw: JsonValue): {
 				? {}
 				: { formatCommand: value.formatCommand }),
 			syncCommand: value.syncCommand ?? "serenity-now",
+			sourceCondition: value.sourceCondition ?? DEFAULT_SOURCE_CONDITION,
 		},
 		problems: [],
 	};
@@ -220,7 +227,16 @@ function describeIssue(issue: SchemaIssue.Issue): string[] {
 				problems.add(`"${field}" is required`);
 				return;
 			case "UnexpectedKey": {
-				const removed = path.length === 1 ? REMOVED_KEYS[field] : undefined;
+				const key = String(path[path.length - 1]);
+				const removedFromType =
+					path.length === 3 && path[0] === "workspaceTypes"
+						? REMOVED_WORKSPACE_TYPE_KEYS[key]
+						: undefined;
+				const removed =
+					path.length === 1
+						? REMOVED_KEYS[key]
+						: removedFromType &&
+							`${fieldName(path.slice(0, 2))}: ${removedFromType}`;
 				problems.add(removed ?? `unknown option "${field}"`);
 				return;
 			}
@@ -285,7 +301,7 @@ export const loadConfig = Effect.fnUntraced(function* (
 		}
 	}
 
-	yield* logger.info(`Loading config from ${configPath}`);
+	yield* logger.debug(`Loading config from ${configPath}`);
 	const raw = yield* parseJsonc(yield* fs.readText(configPath), configPath);
 	const { config, problems } = validateConfig(raw);
 	if (!config) {

@@ -34,7 +34,8 @@ export interface Workspace {
 
 /**
  * Runs the phases every command shares, in order: load config, discover the
- * workspace, analyze sources and resolve the dependency graph.
+ * workspace, analyze sources and resolve the dependency graph. Each reports
+ * one line of progress.
  */
 export const analyzeWorkspace = Effect.fn("analyzeWorkspace")(function* (
 	options: RepoManagerOptions,
@@ -46,23 +47,23 @@ export const analyzeWorkspace = Effect.fn("analyzeWorkspace")(function* (
 > {
 	const logger = yield* Logger;
 
-	yield* logger.phase("Loading Configuration");
 	const config = yield* loadConfig(options);
 
-	yield* logger.phase("Discovering Workspace");
 	const inventory = yield* discoverWorkspace(config, options);
 
-	yield* logger.phase("Analyzing Sources");
 	const analysis = yield* analyzeSources(inventory, config, analyzerOptions);
 
-	yield* logger.phase("Resolving Dependency Graph");
 	const graph = yield* resolveGraph(inventory, analysis, config);
 	const edges = Object.values(graph.projects).reduce(
 		(sum, p) => sum + Object.keys(p.dependencies).length,
 		0,
 	);
+	const files = Object.values(analysis.projects).reduce(
+		(sum, scan) => sum + (scan.status === "scanned" ? scan.fileCount : 0),
+		0,
+	);
 	yield* logger.info(
-		`→ ${Object.keys(graph.projects).length} projects, ${edges} workspace dependencies`,
+		`→ ${Object.keys(graph.projects).length} projects, ${files} files, ${edges} workspace dependencies`,
 	);
 	return { config, inventory, analysis, graph };
 });
@@ -76,8 +77,6 @@ export const syncFiles = Effect.fn("syncFiles")(function* (
 	ConfigurationError | FileError | CommandError,
 	SerenityNowServices
 > {
-	const logger = yield* Logger;
-	yield* logger.phase(options.dryRun ? "Checking Files" : "Updating Files");
 	return yield* emitChanges(
 		workspace.graph,
 		workspace.inventory,

@@ -47,7 +47,10 @@ export function parseJsonc(
  * Applies edits to JSON text, preserving comments, key order and the file's
  * existing formatting. Only newly written values are formatted (with the
  * file's indentation style); surrounding entries are left byte-for-byte as
- * they were.
+ * they were. Array elements that are objects with a single string, number,
+ * boolean or null property, like a reference's `{ "path": "../lib" }`, are
+ * written on one line, as formatters such as Prettier and Oxfmt keep an
+ * object expanded once it's written that way.
  */
 export function applyJsonEdits(text: string, edits: JsonEdit[]): string {
 	const formattingOptions = detectFormatting(text);
@@ -129,10 +132,27 @@ function formatAround(
 	let end = to;
 	while (end < text.length && /\s/.test(text[end] as string)) end++;
 	end = Math.min(text.length, end + 1);
-	return applyEdits(
-		text,
-		format(text, { offset: start, length: end - start }, options),
+	const edits = format(text, { offset: start, length: end - start }, options);
+	const formatted = applyEdits(text, edits);
+	const formattedEnd =
+		end +
+		edits.reduce((delta, edit) => delta + edit.content.length - edit.length, 0);
+	return (
+		formatted.slice(0, start) +
+		inlineSmallObjects(formatted.slice(start, formattedEnd)) +
+		formatted.slice(formattedEnd)
 	);
+}
+
+const JSON_STRING = String.raw`"(?:[^"\\\n]|\\.)*"`;
+const SMALL_OBJECT = new RegExp(
+	String.raw`(?<=[[,]\s*)\{\s*(${JSON_STRING}): (${JSON_STRING}|-?[\d.eE+-]+|true|false|null)\s*\}`,
+	"g",
+);
+
+/** Puts each array element that's an object with one primitive property on one line: `{ "path": "../lib" }`. */
+function inlineSmallObjects(text: string): string {
+	return text.replace(SMALL_OBJECT, "{ $1: $2 }");
 }
 
 function detectFormatting(text: string): FormattingOptions {

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, globSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { isJsonObject } from "../../core/json.js";
 import type {
@@ -35,48 +35,181 @@ const SOURCE_EXTENSIONS = [
 	".cjs",
 ];
 
-/**
- * Build output directories and the source directories they come from: the
- * workspace type's `build` setting first, then each tsconfig's outDir and
- * rootDir.
- */
+/** A tsconfig's outDir and the rootDir its output is built from. */
 interface OutputMapping {
 	outDir: string;
 	rootDir: string;
-	/** Says where the mapping comes from, in messages. */
+	/** The tsconfig, named in messages. */
 	source: string;
 }
 
-function outputMappings(
-	project: ProjectInfo,
-	units: ConfigUnit[],
-): OutputMapping[] {
-	const mappings: OutputMapping[] = [];
-	const build = project.workspaceConfig.build;
-	if (build) {
-		mappings.push({
-			outDir: resolve(project.root, build.outDir),
-			rootDir: resolve(project.root, build.rootDir),
-			source: `"build" in its workspace type`,
-		});
-	}
-	for (const unit of units) {
-		if (unit.outDir) {
-			mappings.push({
-				outDir: unit.outDir,
-				rootDir: unit.rootDir,
-				source: unit.configPath,
-			});
-		}
-	}
-	return mappings;
+function outputMappings(units: ConfigUnit[]): OutputMapping[] {
+	return units.flatMap((unit) =>
+		unit.outDir
+			? [
+					{
+						outDir: unit.outDir,
+						rootDir: unit.rootDir,
+						source: unit.configPath,
+					},
+				]
+			: [],
+	);
 }
 
 /** For a missing file that looks like build output rather than TypeScript source. */
-function buildHint(path: string): string {
+function buildHint(path: string, sourceCondition: string): string {
 	return /\.[cm]?tsx?$/.test(path) && !isDeclarationFile(path)
 		? ""
-		: "; if it's build output, set \"build\" on the package's workspace type";
+		: `; if it's build output, name its source with the "${sourceCondition}" export condition`;
+}
+
+/** Where a package's sources are, as its package.json declares them. */
+export interface PackageSources {
+	entryPoint: EntryPointResolution;
+	subpaths: SubpathExport[];
+	/**
+	 * Its exports name their source with the source condition, so TypeScript
+	 * resolves it through `customConditions` and it gets no `paths`.
+	 */
+	viaCondition: boolean;
+	/** Subpaths whose files can't be found (a warning, when the package is imported). */
+	subpathProblems: string[];
+	/** Exports that don't name an existing source with the condition (fatal). */
+	conditionProblems: string[];
+}
+
+/**
+ * Finds a package's sources. A published package, or any package whose
+ * exports use the source condition, must name the source of every export
+ * with it (see resolveConditionSources). Any other package's entry point
+ * and subpaths are what its exports declare, with build output in a
+ * tsconfig outDir mapped back to its rootDir.
+ */
+export function resolvePackageSources(
+	project: ProjectInfo,
+	units: ConfigUnit[],
+	sourceCondition: string,
+): PackageSources {
+	if (
+		project.workspaceConfig.published ||
+		usesCondition(project.packageJson.exports, sourceCondition)
+	) {
+		return resolveConditionSources(project, sourceCondition);
+	}
+	const { subpaths, problems } = resolveSubpathExports(
+		project,
+		units,
+		sourceCondition,
+	);
+	return {
+		entryPoint: resolveSourceEntryPoint(project, units, sourceCondition),
+		subpaths,
+		viaCondition: false,
+		subpathProblems: problems,
+		conditionProblems: [],
+	};
+}
+
+function usesCondition(
+	value: JsonValue | undefined,
+	condition: string,
+): boolean {
+	if (Array.isArray(value))
+		return value.some((v) => usesCondition(v, condition));
+	if (!isJsonObject(value)) return false;
+	return Object.entries(value).some(
+		([key, v]) => key === condition || usesCondition(v, condition),
+	);
+}
+
+/**
+ * Reads the source of every export from the source condition, which must be
+ * each export's first condition (TypeScript takes the first condition it
+ * knows, in order, so one after "types" would never be used) and point at a
+ * file that exists (or, for a `*` pattern, at least one). Exports set to
+ * `null` are skipped.
+ */
+function resolveConditionSources(
+	project: ProjectInfo,
+	condition: string,
+): PackageSources {
+	const result: PackageSources = {
+		entryPoint: {
+			status: "unresolved",
+			reason: '"exports" does not define a "." entry point',
+		},
+		subpaths: [],
+		viaCondition: true,
+		subpathProblems: [],
+		conditionProblems: [],
+	};
+	const exports = project.packageJson.exports;
+	if (exports === undefined) {
+		result.entryPoint = {
+			status: "unresolved",
+			reason: `package.json declares no "exports"`,
+		};
+		result.conditionProblems.push(
+			`package.json declares no "exports"; a published package names the source of each export with the "${condition}" condition`,
+		);
+		return result;
+	}
+	const entries: Array<[string, JsonValue]> =
+		isJsonObject(exports) && Object.keys(exports).some((k) => k.startsWith("."))
+			? Object.entries(exports)
+			: [[".", exports]];
+
+	for (const [key, value] of entries) {
+		if (value === null) continue;
+		const field = `exports["${key}"]`;
+		const keys = isJsonObject(value) ? Object.keys(value) : [];
+		const source = isJsonObject(value) ? value[condition] : undefined;
+		if (source === undefined) {
+			result.conditionProblems.push(
+				`${field} has no "${condition}" condition naming its source`,
+			);
+			continue;
+		}
+		if (keys[0] !== condition) {
+			result.conditionProblems.push(
+				`${field}: "${condition}" must be the first condition, or TypeScript picks "${keys[0]}" before it`,
+			);
+			continue;
+		}
+		if (typeof source !== "string") {
+			result.conditionProblems.push(
+				`${field}["${condition}"] must be a path to the source file`,
+			);
+			continue;
+		}
+		const target = resolve(project.root, source);
+		const exists = key.includes("*")
+			? source.includes("*") && patternMatchesFile(project.root, source)
+			: existsSync(target) && statSync(target).isFile();
+		if (!exists) {
+			result.conditionProblems.push(
+				`${field}["${condition}"] points to ${source}, which ${key.includes("*") ? "matches no file" : "does not exist"}`,
+			);
+			continue;
+		}
+		const relativeTarget = relativePath(project, target);
+		if (key === ".") {
+			result.entryPoint = { status: "resolved", path: relativeTarget };
+		} else {
+			result.subpaths.push({
+				subpath: key.slice(2),
+				targets: [relativeTarget],
+			});
+		}
+	}
+	return result;
+}
+
+/** Whether a `*` export target (where `*` may span directories) matches a file. */
+function patternMatchesFile(root: string, pattern: string): boolean {
+	const glob = pattern.replace(/^\.\//, "").replace("*", "**/*");
+	return globSync(glob, { cwd: root, exclude: ["**/node_modules"] }).length > 0;
 }
 
 /**
@@ -84,15 +217,15 @@ function buildHint(path: string): string {
  *
  * The entry point is what package.json declares: the "." export ("exports"
  * takes precedence, as in Node), otherwise "types"/"typings", otherwise
- * "module"/"main". If that path is build output (inside the workspace type's
- * `build.outDir` or a tsconfig's outDir), it's mapped back to the source in the
- * matching rootDir. A hand-written declaration file (outside any outDir) is
+ * "module"/"main". If that path is build output inside a tsconfig's outDir,
+ * it's mapped back to the source in the tsconfig's rootDir. A hand-written declaration file (outside any outDir) is
  * used as-is. Nothing else is assumed: a package that declares no entry point
  * is unresolved.
  */
-export function resolveSourceEntryPoint(
+function resolveSourceEntryPoint(
 	project: ProjectInfo,
 	units: ConfigUnit[],
+	sourceCondition: string,
 ): EntryPointResolution {
 	const declared = declaredEntryPoint(project.packageJson);
 	if (!declared) {
@@ -112,7 +245,7 @@ export function resolveSourceEntryPoint(
 		path: relativePath(project, path),
 	});
 
-	const mapped = mapBuildOutput(target, outputMappings(project, units));
+	const mapped = mapBuildOutput(target, outputMappings(units));
 	if (mapped) {
 		if ("source" in mapped) return found(mapped.source);
 		return {
@@ -127,13 +260,13 @@ export function resolveSourceEntryPoint(
 	) {
 		return {
 			status: "unresolved",
-			reason: `${declared.field} points to ${declared.path}, which is not a source file and is not inside any outDir${buildHint(target)}`,
+			reason: `${declared.field} points to ${declared.path}, which is not a source file and is not inside any outDir${buildHint(target, sourceCondition)}`,
 		};
 	}
 	if (!existsSync(target)) {
 		return {
 			status: "unresolved",
-			reason: `${declared.field} points to ${declared.path}, which does not exist${buildHint(target)}`,
+			reason: `${declared.field} points to ${declared.path}, which does not exist${buildHint(target, sourceCondition)}`,
 		};
 	}
 	return found(target);
@@ -146,15 +279,16 @@ export function resolveSourceEntryPoint(
  * `null` are left out, and so are ones whose files can't be found (listed in
  * `problems`).
  */
-export function resolveSubpathExports(
+function resolveSubpathExports(
 	project: ProjectInfo,
 	units: ConfigUnit[],
+	sourceCondition: string,
 ): { subpaths: SubpathExport[]; problems: string[] } {
 	const exports = project.packageJson.exports;
 	const subpaths: SubpathExport[] = [];
 	const problems: string[] = [];
 	if (!isJsonObject(exports)) return { subpaths, problems };
-	const mappings = outputMappings(project, units);
+	const mappings = outputMappings(units);
 
 	for (const [key, value] of Object.entries(exports)) {
 		if (!key.startsWith("./") || value === null) continue;
@@ -182,7 +316,7 @@ export function resolveSubpathExports(
 		const file = mapped ? mapped.source : target;
 		if (!existsSync(file)) {
 			problems.push(
-				`exports["${key}"] points to ${declared}, which does not exist${buildHint(target)}`,
+				`exports["${key}"] points to ${declared}, which does not exist${buildHint(target, sourceCondition)}`,
 			);
 			continue;
 		}

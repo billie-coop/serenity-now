@@ -149,7 +149,7 @@ describe("workspace discovery", () => {
 			"shared-package",
 		);
 		expect(inventory.projects["@acme/ui"]?.isPrivate).toBe(false);
-		expect(logger.messages.info).toEqual(["→ Found 2 projects"]);
+		expect(logger.messages.debug).toEqual(["→ Found 2 projects"]);
 	});
 
 	it("allows a missing tsconfig when requiresTsconfig is false", async () => {
@@ -176,7 +176,10 @@ describe("workspace discovery", () => {
 			logger,
 		);
 		expect(Object.keys(inventory.projects)).toEqual(["web"]);
-		expect(logger.messages.debug).toEqual(["Ignoring project old"]);
+		expect(logger.messages.debug).toEqual([
+			"Ignoring project old",
+			"→ Found 1 projects",
+		]);
 	});
 
 	it("fails when the root has no package.json", async () => {
