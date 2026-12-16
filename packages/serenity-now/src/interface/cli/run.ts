@@ -1,9 +1,10 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Cause, Effect, type Layer, Result } from "effect";
 import {
 	type CommandError,
 	ConfigCreated,
 	ConfigurationError,
+	configurationError,
 	FileError,
 } from "../../core/errors.js";
 import { FileSystem, Logger } from "../../core/services.js";
@@ -11,12 +12,15 @@ import type { RepoManagerOptions } from "../../core/types.js";
 import { analyzeExportUsage } from "../../core/unused_exports.js";
 import { nodeLayer, type SerenityNowServices } from "../../infra/layer.js";
 import type { ConsoleLoggerOptions } from "../../infra/logger/console_logger.js";
+import { loadConfig } from "../../infra/phases/config_loader.js";
+import { DEFAULT_CONFIG_FILENAME } from "../../infra/phases/config_template.js";
+import { postpack, prepack } from "../../infra/phases/pack.js";
 import { analyzeWorkspace, syncFiles } from "../../workflow.js";
 import { type CliArgs, parseCliArgs } from "./args.js";
 import { formatHelp } from "./help.js";
 import { formatHealthReport } from "./output/health.js";
 import { formatMarkdownReport } from "./output/markdown_report.js";
-import { formatFileChanges, formatSyncResult } from "./output/sync_summary.js";
+import { formatFileChanges } from "./output/sync_summary.js";
 import {
 	formatUnusedExports,
 	unanalyzedPackages,
@@ -108,6 +112,44 @@ const reportFailure = Effect.fnUntraced(function* (
 	return EXIT_FAILURE;
 });
 
+/**
+ * prepack and postpack run in the package's directory, as its scripts. The
+ * source condition comes from --config, or else from the nearest
+ * serenity-now.config.jsonc in it or a directory above it.
+ */
+const runPackCommand = Effect.fnUntraced(function* (
+	args: CliArgs,
+): Effect.fn.Return<
+	number,
+	ConfigurationError | ConfigCreated | FileError,
+	SerenityNowServices
+> {
+	const packageDir = process.cwd();
+	if (args.command === "postpack") {
+		yield* postpack(packageDir);
+		return EXIT_OK;
+	}
+	const configPath = args.config ?? (yield* findConfigAbove(packageDir));
+	const config = yield* loadConfig({ rootDir: packageDir, configPath });
+	yield* prepack(packageDir, config.sourceCondition);
+	return EXIT_OK;
+});
+
+const findConfigAbove = Effect.fnUntraced(function* (
+	dir: string,
+): Effect.fn.Return<string, ConfigurationError | FileError, FileSystem> {
+	const fs = yield* FileSystem;
+	for (let current = dir; ; current = dirname(current)) {
+		const candidate = join(current, DEFAULT_CONFIG_FILENAME);
+		if (yield* fs.fileExists(candidate)) return candidate;
+		if (dirname(current) === current) {
+			return yield* configurationError(
+				`No ${DEFAULT_CONFIG_FILENAME} in ${dir} or any directory above it (or pass --config)`,
+			);
+		}
+	}
+});
+
 const runCommand = Effect.fnUntraced(function* (
 	args: CliArgs,
 	options: RepoManagerOptions,
@@ -116,6 +158,9 @@ const runCommand = Effect.fnUntraced(function* (
 	ConfigurationError | ConfigCreated | FileError | CommandError,
 	SerenityNowServices
 > {
+	if (args.command === "prepack" || args.command === "postpack") {
+		return yield* runPackCommand(args);
+	}
 	const logger = yield* Logger;
 	const needsExports =
 		args.command === "detect-unused-exports" ||
@@ -176,13 +221,13 @@ const runCommand = Effect.fnUntraced(function* (
 
 			const result = yield* syncFiles(workspace, options);
 			const projectCount = Object.keys(inventory.projects).length;
+			const count = result.fileChanges.length;
+			const changes = formatFileChanges(result, options.rootDir);
+			if (changes.length > 0) yield* print(changes);
 			if (args.check) {
-				const drift = result.fileChanges.length;
-				const changes = formatFileChanges(result, options.rootDir);
-				if (changes.length > 0) yield* print(changes);
-				if (drift > 0) {
+				if (count > 0) {
 					yield* logger.error(
-						`${drift} file(s) out of sync. Run ${workspace.config.syncCommand} to fix them.`,
+						`${count} file(s) out of sync. Run ${workspace.config.syncCommand} to fix them.`,
 					);
 					return EXIT_FAILURE;
 				}
@@ -191,12 +236,22 @@ const runCommand = Effect.fnUntraced(function* (
 				);
 				return EXIT_OK;
 			}
-			yield* print(
-				formatSyncResult(result, options.rootDir, {
-					dryRun: !!options.dryRun,
-					projectCount,
-				}),
-			);
+			if (result.formatted) {
+				yield* logger.info(
+					`→ Formatted ${result.formatted.files} file(s) with ${result.formatted.command}`,
+				);
+			}
+			if (count === 0) {
+				yield* logger.success(
+					`All files are in sync (${projectCount} projects).`,
+				);
+			} else if (options.dryRun) {
+				yield* print([
+					`${count} file(s) would change; --dry-run wrote nothing.`,
+				]);
+			} else {
+				yield* logger.success(`Updated ${count} file(s).`);
+			}
 			const warnings = (yield* logger.warnings).length;
 			if (warnings > 0) {
 				yield* print([`${warnings} warning(s), see above.`]);

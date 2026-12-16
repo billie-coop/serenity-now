@@ -525,8 +525,16 @@ describe("source analyzer: entry points", () => {
 		return analysis.entryPoints["@x/lib"];
 	}
 
+	/** The package as published packages have it: with the pack scripts. */
 	const pkgFiles = (packageJson: object, tsconfig: object = {}): RepoFiles => ({
-		"packages/lib/package.json": { name: "@x/lib", ...packageJson },
+		"packages/lib/package.json": {
+			name: "@x/lib",
+			scripts: {
+				prepack: "serenity-now prepack",
+				postpack: "serenity-now postpack",
+			},
+			...packageJson,
+		},
 		"packages/lib/tsconfig.json": tsconfig,
 	});
 
@@ -728,6 +736,25 @@ describe("source analyzer: entry points", () => {
 		).catch((e: unknown) => e);
 		expect((error as ConfigurationError).problems).toEqual([
 			`@x/lib: package.json declares no "exports"; a published package names the source of each export with the "${SOURCE}" condition`,
+		]);
+	});
+
+	test("a published package must run serenity-now prepack and postpack", async () => {
+		const error = await analyze(
+			{
+				...pkgFiles({
+					scripts: { prepack: "vp pack" },
+					exports: {
+						".": { [SOURCE]: "./src/index.ts", default: "./dist/index.js" },
+					},
+				}),
+				"packages/lib/src/index.ts": "export const a = 1;",
+			},
+			PUBLISHED,
+		).catch((e: unknown) => e);
+		expect((error as ConfigurationError).problems).toEqual([
+			`@x/lib: package.json's "prepack" script must run "serenity-now prepack", so the published package.json doesn't name source files the package doesn't ship`,
+			`@x/lib: package.json's "postpack" script must run "serenity-now postpack", so the published package.json doesn't name source files the package doesn't ship`,
 		]);
 	});
 

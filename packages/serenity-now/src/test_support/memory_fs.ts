@@ -19,6 +19,12 @@ export function createMemoryFs(files: Record<string, string> = {}) {
 				Effect.sync(() => {
 					store[path] = contents;
 				}),
+			removeFile: (path) =>
+				path in store
+					? Effect.sync(() => {
+							delete store[path];
+						})
+					: Effect.fail(new FileError({ path, message: `ENOENT: ${path}` })),
 		}),
 	};
 }

@@ -261,7 +261,6 @@ describe("change emitter", () => {
 			fs: MemoryFs,
 			commands: ReturnType<typeof createRecordingCommandRunner>,
 			dryRun = false,
-			logger = createCapturingLogger(),
 		) =>
 			runWith(
 				emitChanges(
@@ -270,16 +269,13 @@ describe("change emitter", () => {
 					makeConfig({ formatCommand: "vp fmt" }),
 					{ rootDir: ROOT, dryRun },
 				),
-				{ fs, commands, logger },
+				{ fs, commands },
 			);
 
-		it("runs on the files sync changed, relative to the root, and says so", async () => {
+		it("runs on the files sync changed, relative to the root, and reports it", async () => {
 			const commands = createRecordingCommandRunner();
-			const logger = createCapturingLogger();
-			await sync(createMemoryFs(files()), commands, false, logger);
-			expect(logger.messages.info).toEqual([
-				"→ Formatted 2 file(s) with vp fmt",
-			]);
+			const result = await sync(createMemoryFs(files()), commands);
+			expect(result.formatted).toEqual({ command: "vp fmt", files: 2 });
 			expect(commands.calls).toEqual([
 				{
 					command: "vp fmt",

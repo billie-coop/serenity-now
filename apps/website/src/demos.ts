@@ -26,19 +26,13 @@ export const DEMOS: Demo[] = [
 			],
 		},
 		command: "npx @billie-coop/serenity-now",
-		output: `→ 5 projects, 5 files, 8 workspace dependencies
-@example/mobile: apps/mobile/package.json
+		output: `@example/mobile: apps/mobile/package.json
   + dependencies["@example/utils"] = "workspace:*"
 @example/mobile: apps/mobile/tsconfig.json
   + paths["@example/utils"] = ["../../packages/utils/src/index.ts"]
   + paths["@example/utils/*"] = ["../../packages/utils/src/*"]
   + reference "../../packages/utils"
-
-═══ Summary ═══
-  Projects scanned: 5
-  Files modified: 2
-
-✅ Updated 2 file(s).`,
+✓ Updated 2 file(s).`,
 		exitCode: 0,
 	},
 	{
@@ -49,19 +43,13 @@ export const DEMOS: Demo[] = [
 			lines: [`- import { ApiClient } from "@example/api-client";`],
 		},
 		command: "npx @billie-coop/serenity-now",
-		output: `→ 5 projects, 5 files, 6 workspace dependencies
-@example/web: apps/web/package.json
+		output: `@example/web: apps/web/package.json
   - dependencies["@example/api-client"] (not imported)
 @example/web: apps/web/tsconfig.json
   - paths["@example/api-client"] (not imported)
   - paths["@example/api-client/*"] (not imported)
   - reference "../../packages/api-client" (not imported)
-
-═══ Summary ═══
-  Projects scanned: 5
-  Files modified: 2
-
-✅ Updated 2 file(s).`,
+✓ Updated 2 file(s).`,
 		exitCode: 0,
 	},
 	{
@@ -81,9 +69,7 @@ export const DEMOS: Demo[] = [
 		id: "health",
 		label: "Health report",
 		command: "npx @billie-coop/serenity-now health",
-		output: `→ 5 projects, 5 files, 7 workspace dependencies
-
-═══ Health Report ═══
+		output: `═══ Health Report ═══
 ✓ No circular dependencies
 
 Diamond dependencies (1, excluding universal utilities):
@@ -106,8 +92,7 @@ Most depended-upon packages:
 			lines: [`+ import { Button } from "@example/ui";`],
 		},
 		command: "npx @billie-coop/serenity-now",
-		output: `→ 5 projects, 5 files, 8 workspace dependencies
-✗ Found 1 circular dependency cycle(s):
+		output: `✗ Found 1 circular dependency cycle(s):
   @example/utils → @example/ui → @example/utils
 Use --force to sync anyway.`,
 		exitCode: 2,

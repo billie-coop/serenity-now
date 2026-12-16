@@ -53,16 +53,17 @@ function sync(repo: TempRepo, logger: CapturingLogger, dryRun: boolean) {
 }
 
 describe("analyzeWorkspace and syncFiles", () => {
-	it("sync the files, reporting the graph in one line", async () => {
+	it("sync the files, with progress only in debug output", async () => {
 		const repo = webImportingUi();
 		const logger = createCapturingLogger();
 
 		const result = await sync(repo, logger, false);
 
 		expect(logger.messages.phase).toEqual([]);
-		expect(logger.messages.info).toEqual([
+		expect(logger.messages.info).toEqual([]);
+		expect(logger.messages.debug).toContain(
 			"→ 2 projects, 2 files, 1 workspace dependencies",
-		]);
+		);
 		expect(result.fileChanges.map((c) => c.projectId)).toContain("web");
 		expect(repo.readJson("apps/web/package.json").dependencies).toEqual({
 			"@x/ui": "workspace:*",

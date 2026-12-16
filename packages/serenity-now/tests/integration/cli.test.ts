@@ -27,7 +27,12 @@ function repoWith(files: RepoFiles, config: object = {}): TempRepo {
 }
 
 /** Runs the CLI inside `repo`, capturing everything it prints. */
-async function run(repo: TempRepo | undefined, args: string[]) {
+async function run(
+	repo: TempRepo | undefined,
+	args: string[],
+	/** Where to run it, relative to the repo root. */
+	dir = ".",
+) {
 	const originalCwd = process.cwd();
 	const originals = {
 		log: console.log,
@@ -44,7 +49,7 @@ async function run(repo: TempRepo | undefined, args: string[]) {
 	const noColor = process.env.NO_COLOR;
 	process.env.NO_COLOR = "1";
 	try {
-		if (repo) process.chdir(repo.root);
+		if (repo) process.chdir(repo.path(dir));
 		const code = await Effect.runPromise(runCli(args));
 		return { code, output: lines.join("\n") };
 	} finally {
@@ -192,7 +197,11 @@ describe("--check and --dry-run", () => {
 		const { code, output } = await run(repo, ["--dry-run"]);
 
 		expect(code).toBe(0);
-		expect(output).toMatch(/Files to modify: [1-9]\d*$/m);
+		expect(output).toContain('+ dependencies["@x/ui"] = "workspace:*"');
+		expect(output.split("\n").at(-1)).toBe(
+			"2 file(s) would change; --dry-run wrote nothing.",
+		);
+		expect(output).not.toContain("═══");
 		expect(contents(repo, watched)).toEqual(before);
 	});
 
@@ -212,6 +221,11 @@ describe("--check and --dry-run", () => {
 		expect(code).toBe(0);
 		expect(output).toBe("✓ All files are in sync (2 projects).");
 		expect(contents(repo, watched)).toEqual(afterSync);
+
+		// A sync with nothing to do prints the same single line.
+		expect((await run(repo, [])).output).toBe(
+			"✓ All files are in sync (2 projects).",
+		);
 	});
 });
 
@@ -535,6 +549,10 @@ describe("configuration and usage errors", () => {
  */
 describe("published libraries", () => {
 	const SOURCE = "@billie-coop/source";
+	const PACK_SCRIPTS = {
+		prepack: "serenity-now prepack",
+		postpack: "serenity-now postpack",
+	};
 	const PUBLISHED_CONFIG = {
 		workspaceTypes: {
 			"packages/core": { type: "shared-package", published: true },
@@ -558,6 +576,7 @@ describe("published libraries", () => {
 				"packages/core/package.json": {
 					name: "@x/seaq",
 					type: "module",
+					scripts: PACK_SCRIPTS,
 					exports: {
 						".": {
 							[SOURCE]: "./src/index.ts",
@@ -698,6 +717,7 @@ describe("published libraries", () => {
 			{
 				"packages/core/package.json": {
 					name: "@x/seaq",
+					scripts: PACK_SCRIPTS,
 					exports: {
 						".": { [SOURCE]: "./src/index.ts", default: "./dist/index.js" },
 						"./github": {
@@ -772,6 +792,89 @@ describe("published libraries", () => {
 		).toBeUndefined();
 	});
 
+	test("--check warns about a Vite config without the condition, and still passes", async () => {
+		const repo = libraryRepo();
+		await run(repo, []);
+		repo.write({
+			"apps/website/vite.config.ts":
+				'import { defineConfig } from "vite";\nexport default defineConfig({});\n',
+		});
+		const { code, output } = await run(repo, ["--check"]);
+		expect(code).toBe(0);
+		expect(output).toContain(
+			`⚠ website: apps/website/vite.config.ts doesn't mention "${SOURCE}", but website imports @x/seaq`,
+		);
+
+		repo.write({
+			"apps/website/vite.config.ts": `export default { resolve: { conditions: ["${SOURCE}"] } };\n`,
+		});
+		expect((await run(repo, ["--check"])).output).toBe(
+			"✓ All files are in sync (3 projects).",
+		);
+	});
+
+	test("prepack takes the source condition out of package.json, and postpack puts it back", async () => {
+		const repo = libraryRepo();
+		const original = repo.read("packages/core/package.json");
+
+		const packed = await run(repo, ["prepack"], "packages/core");
+		expect(packed.code).toBe(0);
+		expect(packed.output).toBe(
+			`→ Removed the "${SOURCE}" condition from 2 export(s) for packing; postpack puts it back`,
+		);
+		const stripped = repo.readJson<{ exports: Record<string, object> }>(
+			"packages/core/package.json",
+		);
+		expect(stripped.exports).toEqual({
+			".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+			"./github": {
+				types: "./dist/github.d.ts",
+				default: "./dist/github.js",
+			},
+		});
+
+		// A second prepack before postpack would lose the original.
+		const again = await run(repo, ["prepack"], "packages/core");
+		expect(again.code).toBe(1);
+		expect(again.output).toContain("an earlier pack didn't finish");
+
+		expect((await run(repo, ["postpack"], "packages/core")).code).toBe(0);
+		expect(repo.read("packages/core/package.json")).toBe(original);
+		expect(
+			existsSync(
+				repo.path(
+					"packages/core/node_modules/.cache/serenity-now/package.json",
+				),
+			),
+		).toBe(false);
+
+		const nothing = await run(repo, ["postpack"], "packages/core");
+		expect(nothing.code).toBe(1);
+		expect(nothing.output).toContain("nothing to put back");
+	});
+
+	test("prepack uses the configured condition, and needs a config", async () => {
+		const repo = libraryRepo({ sourceCondition: "@x/src" });
+		repo.write({
+			"packages/core/package.json": {
+				name: "@x/seaq",
+				exports: {
+					".": { "@x/src": "./src/index.ts", default: "./dist/index.js" },
+				},
+			},
+		});
+		await run(repo, ["prepack"], "packages/core");
+		expect(
+			repo.readJson<{ exports: object }>("packages/core/package.json").exports,
+		).toEqual({ ".": { default: "./dist/index.js" } });
+
+		const elsewhere = createTempRepo({ "package.json": { name: "lone" } });
+		repos.push(elsewhere);
+		const { code, output } = await run(elsewhere, ["prepack"]);
+		expect(code).toBe(1);
+		expect(output).toContain("No serenity-now.config.jsonc in");
+	});
+
 	test("--check fails when the solution tsconfig is missing a project", async () => {
 		const repo = libraryRepo();
 		await run(repo, []);
@@ -819,9 +922,11 @@ describe("published libraries", () => {
 				"packages/core/tsconfig.json",
 				"tsconfig.json",
 			]);
-			expect(output).toContain(
+			// After the changes it formatted, then the result.
+			expect(output.split("\n").slice(-2)).toEqual([
 				`→ Formatted 5 file(s) with printf "%s\\n" > formatted.txt`,
-			);
+				"✓ Updated 5 file(s).",
+			]);
 		},
 	);
 });

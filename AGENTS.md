@@ -106,7 +106,10 @@ This is a monorepo tool focused on:
   explicit config, not a guess. A bundler's output isn't mapped (entries get
   renamed): a published package names each export's source with the source
   condition (`@billie-coop/source` by default) as its first condition, and
-  importers get it in tsconfig `customConditions` instead of `paths`
+  importers get it in tsconfig `customConditions` instead of `paths`. Its
+  `prepack`/`postpack` scripts run `serenity-now prepack`/`postpack`, which
+  take the condition out of the packed package.json (published packages
+  don't ship `src/`)
 
 ### Safety
 

@@ -22,6 +22,7 @@ import {
 	analyzeSources,
 	type SourceAnalyzerOptions,
 } from "./infra/phases/source_analyzer.js";
+import { warnViteConfigsWithoutCondition } from "./infra/phases/vite_configs.js";
 import { discoverWorkspace } from "./infra/phases/workspace_discovery.js";
 
 /** Everything the phases before a command learn about the workspace. */
@@ -34,8 +35,8 @@ export interface Workspace {
 
 /**
  * Runs the phases every command shares, in order: load config, discover the
- * workspace, analyze sources and resolve the dependency graph. Each reports
- * one line of progress.
+ * workspace, analyze sources and resolve the dependency graph. Their
+ * progress shows only with --verbose.
  */
 export const analyzeWorkspace = Effect.fn("analyzeWorkspace")(function* (
 	options: RepoManagerOptions,
@@ -62,13 +63,16 @@ export const analyzeWorkspace = Effect.fn("analyzeWorkspace")(function* (
 		(sum, scan) => sum + (scan.status === "scanned" ? scan.fileCount : 0),
 		0,
 	);
-	yield* logger.info(
+	yield* logger.debug(
 		`→ ${Object.keys(graph.projects).length} projects, ${files} files, ${edges} workspace dependencies`,
 	);
 	return { config, inventory, analysis, graph };
 });
 
-/** Writes (or, for a dry run, only checks) the files the graph calls for. */
+/**
+ * Writes (or, for a dry run, only checks) the files the graph calls for, and
+ * warns about Vite configs that are missing the source condition.
+ */
 export const syncFiles = Effect.fn("syncFiles")(function* (
 	workspace: Workspace,
 	options: RepoManagerOptions,
@@ -77,6 +81,7 @@ export const syncFiles = Effect.fn("syncFiles")(function* (
 	ConfigurationError | FileError | CommandError,
 	SerenityNowServices
 > {
+	yield* warnViteConfigsWithoutCondition(workspace.graph, workspace.config);
 	return yield* emitChanges(
 		workspace.graph,
 		workspace.inventory,

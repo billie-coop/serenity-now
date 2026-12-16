@@ -128,7 +128,9 @@ function usesCondition(
  * each export's first condition (TypeScript takes the first condition it
  * knows, in order, so one after "types" would never be used) and point at a
  * file that exists (or, for a `*` pattern, at least one). Exports set to
- * `null` are skipped.
+ * `null` are skipped. A published package must also run `serenity-now
+ * prepack` and `postpack` from its scripts, which take the condition out of
+ * the packed package.json.
  */
 function resolveConditionSources(
 	project: ProjectInfo,
@@ -154,6 +156,19 @@ function resolveConditionSources(
 			`package.json declares no "exports"; a published package names the source of each export with the "${condition}" condition`,
 		);
 		return result;
+	}
+	if (project.workspaceConfig.published) {
+		const scripts = project.packageJson.scripts ?? {};
+		for (const [script, command] of [
+			["prepack", "serenity-now prepack"],
+			["postpack", "serenity-now postpack"],
+		] as const) {
+			if (!scripts[script]?.includes(command)) {
+				result.conditionProblems.push(
+					`package.json's "${script}" script must run "${command}", so the published package.json doesn't name source files the package doesn't ship`,
+				);
+			}
+		}
 	}
 	const entries: Array<[string, JsonValue]> =
 		isJsonObject(exports) && Object.keys(exports).some((k) => k.startsWith("."))

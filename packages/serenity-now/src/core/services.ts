@@ -16,16 +16,18 @@ export class Logger extends Context.Service<
 	}
 >()("@billie-coop/serenity-now/Logger") {}
 
-/** The files serenity-now reads and writes: configs, package.json and tsconfig.json. */
+/** The files serenity-now reads and writes: configs, package.json, tsconfig.json and pack's backup. */
 export class FileSystem extends Context.Service<
 	FileSystem,
 	{
 		readonly fileExists: (path: string) => Effect.Effect<boolean, FileError>;
 		readonly readText: (path: string) => Effect.Effect<string, FileError>;
+		/** Writes the file, creating its directory if needed. */
 		readonly writeText: (
 			path: string,
 			contents: string,
 		) => Effect.Effect<void, FileError>;
+		readonly removeFile: (path: string) => Effect.Effect<void, FileError>;
 	}
 >()("@billie-coop/serenity-now/FileSystem") {}
 

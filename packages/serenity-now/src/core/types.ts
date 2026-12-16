@@ -82,6 +82,7 @@ export interface PackageJson {
 	dependencies?: Record<string, string>;
 	devDependencies?: Record<string, string>;
 	peerDependencies?: Record<string, string>;
+	scripts?: Record<string, string>;
 	types?: string;
 	typings?: string;
 	main?: string;
@@ -250,6 +251,8 @@ export interface FileChange {
 export interface EmitResult {
 	fileChanges: FileChange[];
 	skippedProjects: Array<{ projectId: string; reason: string }>;
+	/** The formatCommand sync ran on the files it changed, if it ran one. */
+	formatted?: { command: string; files: number };
 }
 
 // Unused exports

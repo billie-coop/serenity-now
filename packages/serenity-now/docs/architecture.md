@@ -4,15 +4,17 @@ A short map of the code for contributors.
 
 ## Flow
 
-`serenity-now` runs the same phases for every command (`analyzeWorkspace` and `syncFiles` in `src/workflow.ts`):
+`serenity-now` runs the same phases for every command but `prepack` and `postpack` (`analyzeWorkspace` and `syncFiles` in `src/workflow.ts`):
 
 1. **Load config** (`infra/phases/config_loader.ts`): parse and validate `serenity-now.config.jsonc`, collecting every problem.
 2. **Discover workspace** (`infra/phases/workspace_discovery.ts`): find workspace `package.json` files from the root `workspaces` globs and match each project to the first `workspaceTypes` pattern it fits.
 3. **Analyze sources** (`infra/phases/source_analyzer.ts`): one TypeScript 7 session loads every project's tsconfig files (root, nested `tsconfig.json` files, and local references; nested ones are read-only) and reads imports (marking those in test files, and recording packages imported only through ignored specifiers), entry points, subpath exports and (when needed) exports.
 4. **Resolve graph** (`core/graph.ts`): turn imports into workspace dependencies, then detect cycles and diamonds.
 5. Then, depending on the command:
-   - **sync**: `core/sync_plan.ts` plans the edits for each file (each project's `package.json` and `tsconfig.json`, then the root solution tsconfig's references) and `infra/phases/change_emitter.ts` applies them with `jsonc-parser`, keeping comments, then runs the configured `formatCommand` on the changed files.
+   - **sync**: `core/sync_plan.ts` plans the edits for each file (each project's `package.json` and `tsconfig.json`, then the root solution tsconfig's references) and `infra/phases/change_emitter.ts` applies them with `jsonc-parser`, keeping comments, then runs the configured `formatCommand` on the changed files. Before that, `infra/phases/vite_configs.ts` warns about Vite configs missing the source condition.
    - **health**, **detect-unused-exports**, **generate-report**: format the graph and `core/unused_exports.ts` results (`interface/cli/output/`).
+
+`prepack` and `postpack` (`infra/phases/pack.ts`, with the edits from `core/pack.ts`) work on one package's `package.json`, in the directory a package manager runs them in: they load only the config, for the source condition.
 
 ## Layout
 

@@ -1,4 +1,5 @@
-import { glob, readFile, stat, writeFile } from "node:fs/promises";
+import { glob, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { Effect, Layer } from "effect";
 import { FileError } from "../../core/errors.js";
 import { FileSystem, PackageJsonFinder } from "../../core/services.js";
@@ -31,7 +32,15 @@ export const nodeFileSystemLayer = Layer.succeed(FileSystem, {
 		}),
 	writeText: (path, contents) =>
 		Effect.tryPromise({
-			try: () => writeFile(path, contents, "utf-8"),
+			try: async () => {
+				await mkdir(dirname(path), { recursive: true });
+				await writeFile(path, contents, "utf-8");
+			},
+			catch: fileError(path),
+		}),
+	removeFile: (path) =>
+		Effect.tryPromise({
+			try: () => rm(path),
 			catch: fileError(path),
 		}),
 });

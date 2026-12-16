@@ -108,9 +108,10 @@ export const emitChanges = Effect.fnUntraced(function* (
 			relative(options.rootDir, c.filePath).replaceAll("\\", "/"),
 		);
 		yield* runner.run(config.formatCommand, files, options.rootDir);
-		yield* logger.info(
-			`→ Formatted ${files.length} file(s) with ${config.formatCommand}`,
-		);
+		result.formatted = { command: config.formatCommand, files: files.length };
+	}
+	for (const { projectId, reason } of result.skippedProjects) {
+		yield* logger.debug(`Skipped ${projectId} (not modified): ${reason}`);
 	}
 	return result;
 });

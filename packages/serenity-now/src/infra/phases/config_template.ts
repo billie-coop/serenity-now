@@ -19,8 +19,9 @@ export const CONFIG_TEMPLATE = `{
 		},
 		"packages/*": {
 			"type": "shared-package",
-			// Published to npm: its exports are its public API, and each names its
-			// source with the "@billie-coop/source" condition (see sourceCondition).
+			// Published to npm: its exports are its public API, each names its
+			// source with the "@billie-coop/source" condition (see sourceCondition),
+			// and its prepack and postpack scripts run serenity-now prepack/postpack.
 			// "published": true,
 		},
 	},

@@ -38,6 +38,16 @@ export const DOCS = {
 			name: "generate-report",
 			description: "Write serenity-now-summary.md with the full analysis",
 		},
+		{
+			name: "prepack",
+			description:
+				"Take the source condition out of package.json for packing (a published package's prepack script)",
+		},
+		{
+			name: "postpack",
+			description:
+				"Put package.json back after packing (a published package's postpack script)",
+		},
 	],
 
 	options: [

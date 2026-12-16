@@ -93,14 +93,16 @@ Add an import of `@example/utils` to the mobile app, and serenity-now adds the d
 
 ```text
 $ npx @billie-coop/serenity-now --dry-run
-→ 5 projects, 5 files, 8 workspace dependencies
 @example/mobile: apps/mobile/package.json
   + dependencies["@example/utils"] = "workspace:*"
 @example/mobile: apps/mobile/tsconfig.json
   + paths["@example/utils"] = ["../../packages/utils/src/index.ts"]
   + paths["@example/utils/*"] = ["../../packages/utils/src/*"]
   + reference "../../packages/utils"
+2 file(s) would change; --dry-run wrote nothing.
 ```
+
+Without `--dry-run`, sync prints the same list and `✓ Updated 2 file(s).` When nothing needs to change, it prints one line, as `--check` does: `✓ All files are in sync (5 projects).` Add `--verbose` to see what it scanned.
 
 Delete the last import of a package and they're removed again:
 
@@ -136,6 +138,7 @@ serenity-now --check                 # print only what's out of sync; exit 1 if 
 serenity-now health                  # circular dependencies, diamonds, unused packages
 serenity-now detect-unused-exports   # exports of shared packages that nothing imports
 serenity-now generate-report         # write serenity-now-summary.md
+serenity-now prepack / postpack      # a published package's pack scripts (see Published libraries)
 serenity-now --help                  # show all commands and options
 ```
 
@@ -303,7 +306,7 @@ Set another path (relative to the root) to sync that file instead, which must th
 
 ### `formatCommand`
 
-A command to run on the files sync changed, from the repo root, with their paths appended as arguments, e.g. `"vp fmt"`, `"prettier --write"` or `"biome format --write"`. Sync edits JSON in place, but writes new entries in its own style; this puts the files back in yours. Sync prints a line saying it ran it and on how many files. It doesn't run for `--dry-run` or `--check`, or when nothing changed. If it fails, so does sync, with its output.
+A command to run on the files sync changed, from the repo root, with their paths appended as arguments, e.g. `"vp fmt"`, `"prettier --write"` or `"biome format --write"`. Sync edits JSON in place, but writes new entries in its own style; this puts the files back in yours. Sync prints a line saying it ran it and on how many files, after the changes. It doesn't run for `--dry-run` or `--check`, or when nothing changed. If it fails, so does sync, with its output.
 
 Sync writes a reference as `{ "path": "../lib" }` on one line, the way formatters keep it.
 
@@ -468,6 +471,23 @@ This is what changes:
 - **No private dependencies.** A published package whose code imports a `"private": true` workspace package fails the run: installing it from npm would fail, since the private one isn't there. Bundle the private package into the published one and list it in `devDependencies` (sync leaves it there), or publish it.
 - **Its exports are its public API**, so `detect-unused-exports` doesn't flag them.
 - **It can't be private.** A `"private": true` package whose workspace type is published stops the run, since npm won't publish it. Give it a workspace type of its own, before the published one.
+- **Its packed `package.json` drops the condition** (see below).
+
+### Packing without the condition
+
+The package ships `dist/`, not `src/`, so the condition would point npm users at files that aren't in the tarball. Their tools don't know the condition, so nothing breaks for them, but a user who sets it (say, for their own monorepo) would fail to resolve your package. So serenity-now takes it out when the package is packed. Run it from the package's `prepack` and `postpack` scripts, which npm, Bun, pnpm and yarn run around `pack` and `publish`:
+
+```jsonc
+// packages/core/package.json
+{
+  "scripts": {
+    "prepack": "serenity-now prepack",
+    "postpack": "serenity-now postpack",
+  },
+}
+```
+
+`prepack` removes the condition from every export and keeps the original `package.json` in `node_modules/.cache/serenity-now/`; `postpack` puts it back byte for byte. They read the condition from the nearest `serenity-now.config.jsonc` at or above the package (or `--config`). A published package without both scripts stops the run, like a missing condition. If packing fails between the two, run `serenity-now postpack` in the package to put `package.json` back; until you do, `prepack` refuses to run again.
 
 ### Vite, vp and Vitest
 
@@ -494,6 +514,8 @@ export default defineConfig({
 ```
 
 To run a script against source with Node (22.18 or later strips types itself) or tsx, pass `--conditions=@billie-coop/source`.
+
+Sync writes the tsconfig side but leaves Vite configs to you. It warns, without failing (`--check` included), when a project that imports a published package has a `vite.config.*` or `vitest.config.*` in its root that doesn't mention the condition. If a config gets it some other way, say from a shared file, naming the condition in a comment quiets the warning.
 
 ## Requirements
 
