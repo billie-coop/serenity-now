@@ -1,4 +1,7 @@
 {
 	"files": [],
-	"references": [{ "path": "packages/serenity-now" }]
+	"references": [
+		{ "path": "packages/serenity-now" },
+		{ "path": "apps/website" }
+	]
 }

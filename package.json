@@ -12,8 +12,10 @@
 		"typecheck": "tsc -b",
 		"test": "vp test",
 		"build": "bun run --filter @billie-coop/serenity-now build && bun run --filter website build",
-		"verify": "vp check && tsc -b && vp test && bun run build",
+		"verify": "vp check && bun run sync:check && tsc -b && vp test && bun run build",
 		"cli": "tsx packages/serenity-now/src/cli.ts",
+		"sync": "tsx packages/serenity-now/src/cli.ts",
+		"sync:check": "tsx packages/serenity-now/src/cli.ts --check",
 		"charlotte": "charlotte"
 	},
 	"packageManager": "bun@1.4.5",

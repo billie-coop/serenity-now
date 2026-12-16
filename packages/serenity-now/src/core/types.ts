@@ -87,6 +87,8 @@ export interface PackageJson {
 	main?: string;
 	module?: string;
 	exports?: JsonValue;
+	/** Commands the package installs: it's used by running them, not only by imports. */
+	bin?: JsonValue;
 }
 
 export interface TsConfig {
@@ -194,8 +196,11 @@ export interface SourceAnalysis {
 
 export interface ResolvedDependency {
 	dependency: ProjectInfo;
-	/** Source entry point, relative to the dependency's root. */
-	entryPoint: string;
+	/**
+	 * Source entry point, relative to the dependency's root. A package resolved
+	 * through the source condition needs none: it may export only subpaths.
+	 */
+	entryPoint?: string;
 	/** The dependency's other subpath exports. */
 	subpaths: SubpathExport[];
 	/** TypeScript finds its source through the source condition, so it gets no `paths`. */

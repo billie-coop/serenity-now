@@ -1,0 +1,9 @@
+{
+	// serenity-now runs on its own repo: bun run sync, and sync:check in verify.
+	"workspaceTypes": {
+		"packages/serenity-now": { "type": "shared-package", "published": true },
+		"apps/*": { "type": "app", "subType": "website" },
+	},
+	"formatCommand": "vp fmt",
+	"syncCommand": "bun run sync",
+}

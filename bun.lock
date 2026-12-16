@@ -16,6 +16,7 @@
       "name": "website",
       "version": "0.0.0",
       "dependencies": {
+        "@billie-coop/serenity-now": "workspace:*",
         "marked": "18.0.14",
         "react": "19.3.0",
         "react-dom": "19.3.0",
@@ -33,7 +34,7 @@
     },
     "packages/serenity-now": {
       "name": "@billie-coop/serenity-now",
-      "version": "0.7.0",
+      "version": "0.7.2",
       "bin": "./dist/cli.js",
       "dependencies": {
         "effect": "4.1.6",

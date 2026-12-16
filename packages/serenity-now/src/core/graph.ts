@@ -76,7 +76,8 @@ export const resolveGraph = Effect.fnUntraced(function* (
 			}
 
 			const entry = analysis.entryPoints[depId];
-			if (entry?.status !== "resolved") {
+			const viaCondition = analysis.conditionPackages[depId] === true;
+			if (entry?.status !== "resolved" && !viaCondition) {
 				unreferenceable.set(
 					depId,
 					entry?.reason ?? "no entry point information",
@@ -93,9 +94,9 @@ export const resolveGraph = Effect.fnUntraced(function* (
 
 			dependencies[depId] = {
 				dependency,
-				entryPoint: entry.path,
+				...(entry?.status === "resolved" ? { entryPoint: entry.path } : {}),
 				subpaths: analysis.subpaths[depId] ?? [],
-				viaCondition: analysis.conditionPackages[depId] === true,
+				viaCondition,
 				reason,
 				sourceFiles: from ? [from.sourceFile] : [],
 				devOnly: from?.inTestFile ?? false,

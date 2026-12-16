@@ -1,6 +1,6 @@
 import { useState } from "react";
 import gif from "../../../../serenity-now.gif";
-import { DOCS } from "../../../../packages/serenity-now/src/docs/content";
+import { DOCS } from "@billie-coop/serenity-now/docs";
 import { Terminal } from "./Terminal";
 
 function CopyCommand({ command }: { command: string }) {

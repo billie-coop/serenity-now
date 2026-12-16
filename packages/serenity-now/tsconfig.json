@@ -7,7 +7,9 @@
 		"types": ["node"],
 		"rootDir": ".",
 		"composite": true,
-		"noEmit": true,
+		// Declarations only, for the website's reference; vp pack builds dist/
+		"emitDeclarationOnly": true,
+		"outDir": "../../.tsc-out/serenity-now",
 		"strict": true,
 		"noUnusedLocals": true,
 		"noUnusedParameters": true,

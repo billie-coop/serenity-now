@@ -3,8 +3,6 @@
 	"version": "0.7.2",
 	"description": "Keeps TypeScript monorepo workspace dependencies, tsconfig paths and project references in sync with your imports",
 	"type": "module",
-	"main": "./dist/index.js",
-	"types": "./dist/index.d.ts",
 	"bin": "./dist/cli.js",
 	"files": [
 		"dist",
@@ -12,9 +10,11 @@
 		"README.md"
 	],
 	"exports": {
-		".": {
-			"types": "./dist/index.d.ts",
-			"import": "./dist/index.js"
+		"./README.md": "./README.md",
+		"./docs": {
+			"@billie-coop/source": "./src/docs/content.ts",
+			"types": "./dist/docs.d.ts",
+			"default": "./dist/docs.js"
 		}
 	},
 	"scripts": {

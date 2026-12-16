@@ -9,8 +9,9 @@ the wrong version.
 
 ```bash
 bun install
-bun run verify      # check, typecheck, test, build: run before a PR
+bun run verify      # check, sync:check, typecheck, test, build: run before a PR
 bun run check       # vp check: Oxlint and Oxfmt (check:fix to fix)
+bun run sync        # serenity-now from source, on this repo (sync:check in verify)
 bun run typecheck   # tsc -b
 bun run test        # vp test (Vitest, on Node)
 bun run build       # vp pack (tsdown) to packages/serenity-now/dist, then the docs site
@@ -24,9 +25,10 @@ The CLI and tests run on Node, not Bun: the TypeScript 7 API fails under Bun.
 A private root holds the workspaces, like the co-op's other repos (charlotte,
 space-elevator). Run the commands above from the root.
 
-- `packages/serenity-now`: the published `@billie-coop/serenity-now` package.
-  Its `package.json` carries only the package's own fields; repo scripts and
-  tooling live in the root `package.json`. Paths below (`src/`, `docs/`) are
+- `packages/serenity-now`: the published `@billie-coop/serenity-now` package,
+  a command-line tool with no JavaScript API (its `./README.md` and `./docs`
+  exports are for the website). Its `package.json` carries only the package's
+  own fields; repo scripts and tooling live in the root `package.json`. Paths below (`src/`, `docs/`) are
   relative to it. `example/` is a demo monorepo to run the built CLI on.
 - `apps/website`: the docs site, which renders the package's README.
 - Root: `vite.config.ts` (lint, format, the test project list), the solution
@@ -76,9 +78,11 @@ This is a monorepo tool focused on:
 
 - Only look for `tsconfig.json` (not `tsconfig.build.json` or other variants)
   as a project's config (the one sync writes). Also scanned, read-only: any
-  `tsconfig.json` in a subdirectory (e.g. standalone `convex/tsconfig.json`)
-  and tsconfig files referenced inside the project (e.g. Vite's
-  `tsconfig.app.json`). Nested configs are never written, so they don't need
+  `tsconfig.json` in a subdirectory (e.g. standalone `convex/tsconfig.json`),
+  tsconfig files the root tsconfig references inside the project (e.g. a
+  sibling `tsconfig.e2e.json`), and tsconfig files referenced inside the
+  project (e.g. Vite's `tsconfig.app.json`). A `tsconfig.*.json` none of
+  them reach is a warning. Nested configs are never written, so they don't need
   `composite`.
 - Require it to exist for every workspace project unless the workspace type
   sets `requiresTsconfig: false`
@@ -106,7 +110,10 @@ This is a monorepo tool focused on:
   explicit config, not a guess. A bundler's output isn't mapped (entries get
   renamed): a published package names each export's source with the source
   condition (`@billie-coop/source` by default) as its first condition, and
-  importers get it in tsconfig `customConditions` instead of `paths`
+  importers get it in tsconfig `customConditions` instead of `paths`. An
+  export of a non-code file (README, JSON) needs no condition.
+- Projects import each other by name: a relative import into another
+  workspace project stops the run
 
 ### Safety
 

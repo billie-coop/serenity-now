@@ -41,7 +41,7 @@ export const CONFIG_TEMPLATE = `{
 	// Import specifiers to ignore (glob patterns).
 	// "ignoreImports": [],
 
-	// Source files to skip, relative to each project root (glob patterns).
+	// Source and tsconfig files to skip, relative to each project root (glob patterns).
 	// "excludePatterns": [],
 
 	// Test files, whose imports are dev-only in published packages (glob patterns).

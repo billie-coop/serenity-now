@@ -4,13 +4,19 @@ import type {
 	SourceAnalysis,
 } from "../../../core/types.js";
 
-/** Packages whose exports couldn't be analyzed, with the reason. */
+/**
+ * Packages whose exports couldn't be analyzed, with the reason. A package
+ * with a `bin` and no entry point is a command, with no exports to analyze.
+ */
 export function unanalyzedPackages(
 	inventory: ProjectInventory,
 	analysis: SourceAnalysis,
 ): Array<[string, string]> {
 	return Object.values(inventory.projects)
-		.filter((p) => p.workspaceType === "shared-package")
+		.filter(
+			(p) =>
+				p.workspaceType === "shared-package" && p.packageJson.bin === undefined,
+		)
 		.flatMap((p): Array<[string, string]> => {
 			const entry = analysis.entryPoints[p.id];
 			return entry?.status === "unresolved" ? [[p.id, entry.reason]] : [];

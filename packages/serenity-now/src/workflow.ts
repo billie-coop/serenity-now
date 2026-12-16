@@ -51,7 +51,10 @@ export const analyzeWorkspace = Effect.fn("analyzeWorkspace")(function* (
 
 	const inventory = yield* discoverWorkspace(config, options);
 
-	const analysis = yield* analyzeSources(inventory, config, analyzerOptions);
+	const analysis = yield* analyzeSources(inventory, config, {
+		...analyzerOptions,
+		rootDir: options.rootDir,
+	});
 
 	const graph = yield* resolveGraph(inventory, analysis, config);
 	const edges = Object.values(graph.projects).reduce(
