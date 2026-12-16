@@ -26,7 +26,9 @@ export function workspaceGlobs(workspaces: PackageJson["workspaces"]): {
 	include: string[];
 	exclude: string[];
 } {
-	const patterns = Array.isArray(workspaces) ? workspaces : (workspaces?.packages ?? []);
+	const patterns = Array.isArray(workspaces)
+		? workspaces
+		: (workspaces?.packages ?? []);
 	const include: string[] = [];
 	const exclude: string[] = [];
 	for (const pattern of patterns) {
@@ -62,14 +64,18 @@ export const discoverWorkspace = Effect.fnUntraced(function* (
 	const rootPackageJson = yield* readPackageJson(rootPackageJsonPath);
 	const { include, exclude } = workspaceGlobs(rootPackageJson.workspaces);
 	if (include.length === 0) {
-		return yield* configurationError(`No "workspaces" configured in ${rootPackageJsonPath}`);
+		return yield* configurationError(
+			`No "workspaces" configured in ${rootPackageJsonPath}`,
+		);
 	}
 
-	const patterns = Object.entries(config.workspaceTypes).map(([pattern, typeConfig]) => ({
-		pattern,
-		typeConfig,
-		matches: createMatcher([pattern]),
-	}));
+	const patterns = Object.entries(config.workspaceTypes).map(
+		([pattern, typeConfig]) => ({
+			pattern,
+			typeConfig,
+			matches: createMatcher([pattern]),
+		}),
+	);
 	const isIgnored = new Set(config.ignoreProjects);
 	const projects: Record<string, ProjectInfo> = {};
 	const problems: string[] = [];
@@ -78,7 +84,9 @@ export const discoverWorkspace = Effect.fnUntraced(function* (
 	for (const file of files) {
 		const relativeRoot = dirname(file).replaceAll("\\", "/");
 		const root = join(rootDir, relativeRoot);
-		const read = yield* Effect.result(readPackageJson(join(root, "package.json")));
+		const read = yield* Effect.result(
+			readPackageJson(join(root, "package.json")),
+		);
 		if (Result.isFailure(read)) {
 			problems.push(read.failure.message);
 			continue;
@@ -103,7 +111,9 @@ export const discoverWorkspace = Effect.fnUntraced(function* (
 		}
 
 		// First match in config order wins, so specific patterns go before catch-alls.
-		const typeConfig = patterns.find((p) => p.matches(relativeRoot))?.typeConfig;
+		const typeConfig = patterns.find((p) =>
+			p.matches(relativeRoot),
+		)?.typeConfig;
 		if (!typeConfig) {
 			problems.push(
 				`${name} (${relativeRoot}) doesn't match any "workspaceTypes" pattern (add one, or list it in "ignoreProjects")`,
@@ -111,7 +121,10 @@ export const discoverWorkspace = Effect.fnUntraced(function* (
 			continue;
 		}
 
-		if (typeConfig.enforceNamePrefix && !name.startsWith(typeConfig.enforceNamePrefix)) {
+		if (
+			typeConfig.enforceNamePrefix &&
+			!name.startsWith(typeConfig.enforceNamePrefix)
+		) {
 			problems.push(
 				`${name} (${relativeRoot}) must be named with the prefix "${typeConfig.enforceNamePrefix}"`,
 			);

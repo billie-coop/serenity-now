@@ -7,8 +7,12 @@ import { FileError } from "../../core/errors.js";
 import { FileSystem, PackageJsonFinder } from "../../core/services.js";
 import { nodeFileSystemLayer, nodePackageJsonFinderLayer } from "./node_fs.js";
 
-const fs = <A>(use: (fs: FileSystem["Service"]) => Effect.Effect<A, FileError>) =>
-	Effect.runPromise(FileSystem.use(use).pipe(Effect.provide(nodeFileSystemLayer)));
+const fs = <A>(
+	use: (fs: FileSystem["Service"]) => Effect.Effect<A, FileError>,
+) =>
+	Effect.runPromise(
+		FileSystem.use(use).pipe(Effect.provide(nodeFileSystemLayer)),
+	);
 
 describe("node file system", () => {
 	let tempDir: string;
@@ -34,7 +38,9 @@ describe("node file system", () => {
 
 	it("fails with a FileError for non-ENOENT file system errors", async () => {
 		// A NUL byte makes stat fail with something other than ENOENT.
-		await expect(fs((f) => f.fileExists("\0invalid"))).rejects.toBeInstanceOf(FileError);
+		await expect(fs((f) => f.fileExists("\0invalid"))).rejects.toBeInstanceOf(
+			FileError,
+		);
 	});
 
 	it("fails with a FileError carrying the system message", async () => {

@@ -1,9 +1,16 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { ExportRecord, PackageExportUsage } from "../../../core/types.js";
-import { makeAnalysis, makeInventory, makeProject } from "../../../test_support/builders.js";
+import {
+	makeAnalysis,
+	makeInventory,
+	makeProject,
+} from "../../../test_support/builders.js";
 import { formatUnusedExports, unanalyzedPackages } from "./unused_exports.js";
 
-const exp = (exportName: string, extra: Partial<ExportRecord> = {}): ExportRecord => ({
+const exp = (
+	exportName: string,
+	extra: Partial<ExportRecord> = {},
+): ExportRecord => ({
 	exportName,
 	isTypeOnly: false,
 	exportType: "named",
@@ -38,7 +45,9 @@ describe("unanalyzedPackages", () => {
 				},
 			},
 		);
-		expect(unanalyzedPackages(inventory, analysis)).toEqual([["@x/ui", "no exports"]]);
+		expect(unanalyzedPackages(inventory, analysis)).toEqual([
+			["@x/ui", "no exports"],
+		]);
 	});
 });
 
@@ -74,11 +83,15 @@ describe("formatUnusedExports", () => {
 		expect(text).toContain("      - Props [type]");
 		expect(text).toContain("      - default [default]");
 		expect(text).toContain("Unused via export * (1)");
-		expect(text).toContain("🚨 Not imported by any other workspace project (2 exports)");
+		expect(text).toContain(
+			"🚨 Not imported by any other workspace project (2 exports)",
+		);
 		expect(text).toContain("Imported wholesale");
 		expect(text).toContain("✅ All exports are used");
 		expect(text).toContain("⚠ @x/broken: exports not analyzed (no exports)");
-		expect(text).toContain("Summary: 3 unused export(s), 1 package(s) not imported anywhere");
+		expect(text).toContain(
+			"Summary: 3 unused export(s), 1 package(s) not imported anywhere",
+		);
 	});
 
 	test("truncates long lists unless verbose", () => {

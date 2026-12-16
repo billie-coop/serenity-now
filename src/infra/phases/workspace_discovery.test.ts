@@ -23,7 +23,8 @@ function repoFs(
 		[`${ROOT}/package.json`]: JSON.stringify({ name: "root", workspaces }),
 	};
 	for (const [path, contents] of Object.entries(files)) {
-		all[`${ROOT}/${path}`] = typeof contents === "string" ? contents : JSON.stringify(contents);
+		all[`${ROOT}/${path}`] =
+			typeof contents === "string" ? contents : JSON.stringify(contents);
 	}
 	return createMemoryFs(all);
 }
@@ -40,7 +41,9 @@ function finderFor(fs: MemoryFs) {
 			Effect.sync(() => {
 				calls.push({ rootDir, include, exclude });
 				return Object.keys(fs.files)
-					.filter((p) => p.endsWith("/package.json") && p !== `${ROOT}/package.json`)
+					.filter(
+						(p) => p.endsWith("/package.json") && p !== `${ROOT}/package.json`,
+					)
 					.map((p) => p.slice(ROOT.length + 1));
 			}),
 	});
@@ -60,7 +63,10 @@ function discover(
 	);
 }
 
-async function problemsOf(fs: MemoryFs, config = makeConfig()): Promise<readonly string[]> {
+async function problemsOf(
+	fs: MemoryFs,
+	config = makeConfig(),
+): Promise<readonly string[]> {
 	const error = await discover(fs, config).catch((e: unknown) => e);
 	expect(error).toBeInstanceOf(ConfigurationError);
 	return (error as ConfigurationError).problems;
@@ -68,7 +74,9 @@ async function problemsOf(fs: MemoryFs, config = makeConfig()): Promise<readonly
 
 describe("workspaceGlobs", () => {
 	it("maps each pattern to its package.json and negations to excludes", () => {
-		expect(workspaceGlobs(["apps/*", "packages/**", "!packages/legacy"])).toEqual({
+		expect(
+			workspaceGlobs(["apps/*", "packages/**", "!packages/legacy"]),
+		).toEqual({
 			include: ["apps/*/package.json", "packages/**/package.json"],
 			exclude: ["packages/legacy/package.json"],
 		});
@@ -132,7 +140,9 @@ describe("workspace discovery", () => {
 			workspaceConfig: { ...APP, subType: "website" },
 			isPrivate: true,
 		});
-		expect(inventory.projects["@acme/ui"]?.workspaceType).toBe("shared-package");
+		expect(inventory.projects["@acme/ui"]?.workspaceType).toBe(
+			"shared-package",
+		);
 		expect(inventory.projects["@acme/ui"]?.isPrivate).toBe(false);
 		expect(logger.messages.info).toEqual(["→ Found 2 projects"]);
 	});
@@ -155,13 +165,19 @@ describe("workspace discovery", () => {
 			"legacy/old/package.json": { name: "old" },
 		});
 		const logger = createCapturingLogger();
-		const inventory = await discover(fs, makeConfig({ ignoreProjects: ["old"] }), logger);
+		const inventory = await discover(
+			fs,
+			makeConfig({ ignoreProjects: ["old"] }),
+			logger,
+		);
 		expect(Object.keys(inventory.projects)).toEqual(["web"]);
 		expect(logger.messages.debug).toEqual(["Ignoring project old"]);
 	});
 
 	it("fails when the root has no package.json", async () => {
-		await expect(discover(createMemoryFs())).rejects.toThrow(`No package.json found in ${ROOT}`);
+		await expect(discover(createMemoryFs())).rejects.toThrow(
+			`No package.json found in ${ROOT}`,
+		);
 	});
 
 	it("fails when no workspaces are configured", async () => {
@@ -171,7 +187,9 @@ describe("workspace discovery", () => {
 		await expect(discover(noWorkspaces)).rejects.toThrow(
 			`No "workspaces" configured in ${ROOT}/package.json`,
 		);
-		await expect(discover(repoFs({}, ["!apps/x"]))).rejects.toThrow(ConfigurationError);
+		await expect(discover(repoFs({}, ["!apps/x"]))).rejects.toThrow(
+			ConfigurationError,
+		);
 	});
 
 	it("reports every problem at once", async () => {
@@ -189,10 +207,14 @@ describe("workspace discovery", () => {
 		expect(problems).toHaveLength(5);
 		expect(problems).toEqual(
 			expect.arrayContaining([
-				expect.stringContaining(`${ROOT}/apps/broken/package.json:1:3: invalid JSON`),
+				expect.stringContaining(
+					`${ROOT}/apps/broken/package.json:1:3: invalid JSON`,
+				),
 				'apps/nameless/package.json has no "name"',
 				'Package name "dupe" is used by both apps/one and apps/two',
-				expect.stringMatching(/^stray \(tools\/stray\) doesn't match any "workspaceTypes" pattern/),
+				expect.stringMatching(
+					/^stray \(tools\/stray\) doesn't match any "workspaceTypes" pattern/,
+				),
 				expect.stringMatching(/^notsc \(apps\/notsc\) has no tsconfig\.json/),
 			]),
 		);
@@ -234,12 +256,16 @@ describe("workspace discovery", () => {
 				},
 			}),
 		);
-		expect(problems).toEqual(['ui (packages/ui) must be named with the prefix "@acme/"']);
+		expect(problems).toEqual([
+			'ui (packages/ui) must be named with the prefix "@acme/"',
+		]);
 	});
 
 	it("rejects a package.json that isn't an object", async () => {
 		const fs = repoFs({ "apps/arr/package.json": "[]" });
 		const problems = await problemsOf(fs);
-		expect(problems).toEqual([`${ROOT}/apps/arr/package.json must contain a JSON object`]);
+		expect(problems).toEqual([
+			`${ROOT}/apps/arr/package.json must contain a JSON object`,
+		]);
 	});
 });

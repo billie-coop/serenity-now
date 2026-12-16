@@ -18,7 +18,10 @@ function slugify(text: string): string {
 }
 
 function escapeHtml(text: string): string {
-	return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+	return text
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
 }
 
 /** Undo marked's escaping, for heading text used in the TOC and slugs. */
@@ -35,7 +38,8 @@ function unescapeHtml(html: string): string {
 function renderOutput(text: string): string {
 	const lines = text.split("\n").map((line) => {
 		const escaped = escapeHtml(line);
-		if (line.startsWith("  +")) return `<span class="out-add">${escaped}</span>`;
+		if (line.startsWith("  +"))
+			return `<span class="out-add">${escaped}</span>`;
 		if (line.startsWith("  -") && line.endsWith("(not imported)"))
 			return `<span class="out-remove">${escaped}</span>`;
 		return escaped;
@@ -147,13 +151,18 @@ export function Reference() {
 	return (
 		<>
 			<header className="docs-intro">
-				<h1 className="text-4xl font-bold tracking-tight text-(--site-text) sm:text-5xl">Docs</h1>
+				<h1 className="text-4xl font-bold tracking-tight text-(--site-text) sm:text-5xl">
+					Docs
+				</h1>
 			</header>
 			<details className="mb-8 rounded-lg border border-(--site-border) bg-(--site-surface) p-4 lg:hidden">
 				<summary className="cursor-pointer text-sm font-medium text-(--site-text)">
 					On this page
 				</summary>
-				<nav aria-label="Mobile table of contents" className="mt-3 grid gap-2 text-sm">
+				<nav
+					aria-label="Mobile table of contents"
+					className="mt-3 grid gap-2 text-sm"
+				>
 					{referenceToc
 						.filter((entry) => entry.level === 2)
 						.map((entry) => (
@@ -168,7 +177,10 @@ export function Reference() {
 				</nav>
 			</details>
 			<div className="mx-auto flex gap-8">
-				<nav className="hidden w-64 shrink-0 lg:block" aria-label="Table of contents">
+				<nav
+					className="hidden w-64 shrink-0 lg:block"
+					aria-label="Table of contents"
+				>
 					<div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pb-8">
 						<p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--site-muted)">
 							On this page

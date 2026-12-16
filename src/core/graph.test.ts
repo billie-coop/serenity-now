@@ -43,7 +43,11 @@ describe("resolveGraph", () => {
 	});
 
 	test("adds defaultDependencies to every project except itself", () => {
-		const inventory = makeInventory([makeProject("a"), makeProject("b"), makeProject("utils")]);
+		const inventory = makeInventory([
+			makeProject("a"),
+			makeProject("b"),
+			makeProject("utils"),
+		]);
 		const graph = resolveGraph(
 			inventory,
 			makeAnalysis(inventory, { a: ["b"] }),
@@ -69,7 +73,11 @@ describe("resolveGraph", () => {
 
 	test("skips self-imports", () => {
 		const inventory = makeInventory([makeProject("a")]);
-		const graph = resolveGraph(inventory, makeAnalysis(inventory, { a: ["a"] }), makeConfig());
+		const graph = resolveGraph(
+			inventory,
+			makeAnalysis(inventory, { a: ["a"] }),
+			makeConfig(),
+		);
 		expect(deps(graph, "a")).toEqual([]);
 		expect(graph.cycles).toEqual([]);
 	});
@@ -83,7 +91,11 @@ describe("resolveGraph", () => {
 				projects: { a: { status: "skipped", reason: "no tsconfig.json" } },
 			},
 		);
-		const graph = resolveGraph(inventory, analysis, makeConfig({ defaultDependencies: ["b"] }));
+		const graph = resolveGraph(
+			inventory,
+			analysis,
+			makeConfig({ defaultDependencies: ["b"] }),
+		);
 		expect(graph.projects.a?.scanned).toBe(false);
 		expect(deps(graph, "a")).toEqual([]);
 		expect(graph.projects.b?.scanned).toBe(true);
@@ -121,7 +133,11 @@ describe("resolveGraph", () => {
 
 	test("throws when a dependency with a tsconfig is not composite", () => {
 		const inventory = makeInventory([makeProject("a"), makeProject("b")]);
-		const analysis = makeAnalysis(inventory, { a: ["b"] }, { composite: { b: false } });
+		const analysis = makeAnalysis(
+			inventory,
+			{ a: ["b"] },
+			{ composite: { b: false } },
+		);
 		let error: unknown;
 		try {
 			resolveGraph(inventory, analysis, makeConfig());
@@ -129,14 +145,20 @@ describe("resolveGraph", () => {
 			error = e;
 		}
 		expect(error).toBeInstanceOf(ConfigurationError);
-		expect((error as Error).message).toContain("Cannot reference these workspace dependencies");
+		expect((error as Error).message).toContain(
+			"Cannot reference these workspace dependencies",
+		);
 		expect((error as ConfigurationError).problems).toHaveLength(1);
 		expect((error as ConfigurationError).problems[0]).toMatch(/^b: /);
 		expect((error as ConfigurationError).problems[0]).toMatch(/composite/);
 	});
 
 	test("reports unresolved entry points and non-composite dependencies together", () => {
-		const inventory = makeInventory([makeProject("a"), makeProject("b"), makeProject("c")]);
+		const inventory = makeInventory([
+			makeProject("a"),
+			makeProject("b"),
+			makeProject("c"),
+		]);
 		const analysis = makeAnalysis(
 			inventory,
 			{ a: ["b", "c"] },
@@ -171,7 +193,11 @@ describe("resolveGraph", () => {
 				workspaceConfig: { requiresTsconfig: false },
 			}),
 		]);
-		const analysis = makeAnalysis(inventory, { a: ["js"] }, { composite: { js: false } });
+		const analysis = makeAnalysis(
+			inventory,
+			{ a: ["js"] },
+			{ composite: { js: false } },
+		);
 		const graph = resolveGraph(inventory, analysis, makeConfig());
 		expect(deps(graph, "a")).toEqual(["js"]);
 	});
@@ -199,7 +225,11 @@ describe("resolveGraph", () => {
 
 	test("ignores imports of packages that aren't in the inventory", () => {
 		const inventory = makeInventory([makeProject("a")]);
-		const graph = resolveGraph(inventory, makeAnalysis(inventory, { a: ["ghost"] }), makeConfig());
+		const graph = resolveGraph(
+			inventory,
+			makeAnalysis(inventory, { a: ["ghost"] }),
+			makeConfig(),
+		);
 		expect(deps(graph, "a")).toEqual([]);
 	});
 
@@ -231,11 +261,18 @@ describe("resolveGraph", () => {
 				makeAnalysis(inventory, { a: ["b"], b: ["a"], x: ["y"], y: ["x"] }),
 				makeConfig(),
 			);
-			expect(graph.cycles).toEqual([{ path: ["a", "b", "a"] }, { path: ["x", "y", "x"] }]);
+			expect(graph.cycles).toEqual([
+				{ path: ["a", "b", "a"] },
+				{ path: ["x", "y", "x"] },
+			]);
 		});
 
 		test("no cycles in a DAG", () => {
-			const inventory = makeInventory([makeProject("a"), makeProject("b"), makeProject("c")]);
+			const inventory = makeInventory([
+				makeProject("a"),
+				makeProject("b"),
+				makeProject("c"),
+			]);
 			const graph = resolveGraph(
 				inventory,
 				makeAnalysis(inventory, { a: ["b", "c"], b: ["c"] }),

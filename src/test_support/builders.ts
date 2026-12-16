@@ -42,7 +42,8 @@ export function makeProject(
 		workspaceConfig?: Partial<WorkspaceTypeConfig>;
 	} = {},
 ): ProjectInfo {
-	const relativeRoot = overrides.relativeRoot ?? `packages/${id.split("/").pop()}`;
+	const relativeRoot =
+		overrides.relativeRoot ?? `packages/${id.split("/").pop()}`;
 	const root = overrides.root ?? `${ROOT}/${relativeRoot}`;
 	const workspaceType = overrides.workspaceType ?? "shared-package";
 	return {
@@ -104,7 +105,9 @@ export function makeAnalysis(
 		projects[id] = {
 			status: "scanned",
 			fileCount: 1,
-			imports: (imports[id] ?? []).map((imp) => (typeof imp === "string" ? makeImport(imp) : imp)),
+			imports: (imports[id] ?? []).map((imp) =>
+				typeof imp === "string" ? makeImport(imp) : imp,
+			),
 		};
 		entryPoints[id] = { status: "resolved", path: "src/index.ts" };
 	}
@@ -150,7 +153,9 @@ export function makeGraph(
 	for (const [id, project] of Object.entries(inventory.projects)) {
 		projects[id] = makeResolvedProject(
 			project,
-			(edges[id] ?? []).map((depId) => inventory.projects[depId] as ProjectInfo),
+			(edges[id] ?? []).map(
+				(depId) => inventory.projects[depId] as ProjectInfo,
+			),
 		);
 	}
 	return { projects, cycles: [], diamonds: [], ...overrides };
