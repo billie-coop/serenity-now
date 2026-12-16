@@ -1,6 +1,6 @@
 {
 	"name": "@billie-coop/serenity-now",
-	"version": "0.7.0",
+	"version": "0.7.1",
 	"description": "Keeps TypeScript monorepo workspace dependencies, tsconfig paths and project references in sync with your imports",
 	"type": "module",
 	"main": "./dist/index.js",
