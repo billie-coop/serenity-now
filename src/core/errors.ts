@@ -37,4 +37,6 @@ export const failIfProblems = (
 	summary: string,
 	problems: readonly string[],
 ): Effect.Effect<void, ConfigurationError> =>
-	problems.length > 0 ? Effect.fail(new ConfigurationError({ summary, problems })) : Effect.void;
+	problems.length > 0
+		? Effect.fail(new ConfigurationError({ summary, problems }))
+		: Effect.void;

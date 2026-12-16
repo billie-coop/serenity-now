@@ -5,8 +5,10 @@ import { DEMOS, type Demo } from "../demos";
 function lineClass(line: string): string {
 	if (line.startsWith("═══")) return "font-semibold text-(--site-accent)";
 	if (line.startsWith("  +")) return "text-(--site-add)";
-	if (line.startsWith("  -") && line.endsWith("(not imported)")) return "text-(--site-remove)";
-	if (line.startsWith("✗") || line.startsWith("Use --force")) return "text-(--site-remove)";
+	if (line.startsWith("  -") && line.endsWith("(not imported)"))
+		return "text-(--site-remove)";
+	if (line.startsWith("✗") || line.startsWith("Use --force"))
+		return "text-(--site-remove)";
 	if (line.startsWith("✓") || line.startsWith("✅")) return "text-(--site-add)";
 	if (line.startsWith("→")) return "text-(--site-muted)";
 	return "text-(--site-text)";

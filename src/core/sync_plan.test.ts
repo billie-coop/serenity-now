@@ -20,13 +20,21 @@ const inventory = makeInventory([app, ui, utils, old]);
 const config = makeConfig();
 const APP_TSCONFIG = `${ROOT}/apps/app/tsconfig.json`;
 
-function resolved(deps: ProjectInfo[], project: ProjectInfo = app): ResolvedProject {
+function resolved(
+	deps: ProjectInfo[],
+	project: ProjectInfo = app,
+): ResolvedProject {
 	return makeResolvedProject(project, deps);
 }
 
 describe("planPackageJson", () => {
 	test("adds imported workspace dependencies with the configured version", () => {
-		const plan = planPackageJson(resolved([utils, ui]), { name: "app" }, inventory, config);
+		const plan = planPackageJson(
+			resolved([utils, ui]),
+			{ name: "app" },
+			inventory,
+			config,
+		);
 		expect(plan.edits).toEqual([
 			{
 				path: ["dependencies", "@x/ui"],
@@ -56,7 +64,9 @@ describe("planPackageJson", () => {
 			inventory,
 			config,
 		);
-		expect(plan.edits).toEqual([{ path: ["dependencies", "@x/old"], value: undefined }]);
+		expect(plan.edits).toEqual([
+			{ path: ["dependencies", "@x/old"], value: undefined },
+		]);
 		expect(plan.changes).toEqual([
 			{
 				action: "remove",
@@ -72,7 +82,9 @@ describe("planPackageJson", () => {
 			inventory,
 			config,
 		);
-		expect(plan.edits).toEqual([{ path: ["dependencies", "@x/old"], value: undefined }]);
+		expect(plan.edits).toEqual([
+			{ path: ["dependencies", "@x/old"], value: undefined },
+		]);
 	});
 
 	test("updates a dependency declared with a different version", () => {
@@ -173,7 +185,9 @@ describe("planPackageJson", () => {
 			inventory,
 			config,
 		);
-		expect(plan.edits).toEqual([{ path: ["scripts", "build"], value: "tsc -b app" }]);
+		expect(plan.edits).toEqual([
+			{ path: ["scripts", "build"], value: "tsc -b app" },
+		]);
 		expect(plan.changes[0]?.action).toBe("add");
 		expect(plan.changes[0]?.description).toContain("(template)");
 	});
@@ -315,7 +329,12 @@ describe("planTsconfig", () => {
 
 	test("dependencies without a tsconfig get paths but no reference", () => {
 		const jsOnly = makeProject("@x/js", { tsconfigPath: undefined });
-		const plan = planTsconfig(resolved([jsOnly]), {}, APP_TSCONFIG, makeInventory([app, jsOnly]));
+		const plan = planTsconfig(
+			resolved([jsOnly]),
+			{},
+			APP_TSCONFIG,
+			makeInventory([app, jsOnly]),
+		);
 		expect(plan.edits.map((e) => e.path)).toEqual([
 			["compilerOptions", "paths", "@x/js"],
 			["compilerOptions", "paths", "@x/js/*"],

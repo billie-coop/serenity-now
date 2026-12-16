@@ -1,8 +1,16 @@
 import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { Effect, type Scope } from "effect";
-import { API, DiagnosticCategory, type Project } from "typescript/unstable/sync";
-import { type ConfigurationError, configurationError, failIfProblems } from "../../core/errors.js";
+import {
+	API,
+	DiagnosticCategory,
+	type Project,
+} from "typescript/unstable/sync";
+import {
+	type ConfigurationError,
+	configurationError,
+	failIfProblems,
+} from "../../core/errors.js";
 import { isJsonObject } from "../../core/json.js";
 import type { ProjectInfo, ProjectInventory } from "../../core/types.js";
 import { createMatcher } from "../glob/patterns.js";
@@ -91,7 +99,10 @@ export const openTypeScriptSession = Effect.fnUntraced(function* (
 				configPath,
 				project: tsProject,
 				outDir: typeof options.outDir === "string" ? options.outDir : undefined,
-				rootDir: typeof options.rootDir === "string" ? options.rootDir : dirname(configPath),
+				rootDir:
+					typeof options.rootDir === "string"
+						? options.rootDir
+						: dirname(configPath),
 			};
 			units.push(unit);
 
@@ -136,15 +147,23 @@ const projectConfigs = Effect.fnUntraced(function* (
 		.filter((path) => owner(path) === project.id);
 
 	const ordered: string[] = [];
-	const pending = [...(project.tsconfigPath ? [project.tsconfigPath] : []), ...nested];
+	const pending = [
+		...(project.tsconfigPath ? [project.tsconfigPath] : []),
+		...nested,
+	];
 	while (pending.length > 0) {
 		const configPath = pending.shift() as string;
 		if (ordered.includes(configPath)) continue;
 		ordered.push(configPath);
 
-		const config = yield* parseJsonc(readFileSync(configPath, "utf-8"), configPath);
+		const config = yield* parseJsonc(
+			readFileSync(configPath, "utf-8"),
+			configPath,
+		);
 		const references =
-			isJsonObject(config) && Array.isArray(config.references) ? config.references : [];
+			isJsonObject(config) && Array.isArray(config.references)
+				? config.references
+				: [];
 		for (const ref of references) {
 			if (!isJsonObject(ref) || typeof ref.path !== "string") continue;
 			const target = resolve(dirname(configPath), ref.path);
@@ -165,7 +184,9 @@ const projectConfigs = Effect.fnUntraced(function* (
 });
 
 /** Maps a file to the workspace project whose root most closely contains it. */
-function ownerLookup(projects: ProjectInfo[]): (file: string) => string | undefined {
+function ownerLookup(
+	projects: ProjectInfo[],
+): (file: string) => string | undefined {
 	const byDepth = [...projects].sort((a, b) => b.root.length - a.root.length);
 	return (file) => byDepth.find((p) => file.startsWith(p.root + sep))?.id;
 }

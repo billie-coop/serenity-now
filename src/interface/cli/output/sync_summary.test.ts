@@ -17,7 +17,9 @@ const result: EmitResult = {
 			],
 		},
 	],
-	skippedProjects: [{ projectId: "legacy", reason: "its sources were not scanned" }],
+	skippedProjects: [
+		{ projectId: "legacy", reason: "its sources were not scanned" },
+	],
 };
 
 describe("formatSyncResult", () => {
@@ -64,9 +66,9 @@ describe("formatSyncResult", () => {
 
 	test("summary block when everything is in sync", () => {
 		const empty: EmitResult = { fileChanges: [], skippedProjects: [] };
-		expect(formatSyncResult(empty, "/repo", { dryRun: true, projectCount: 2 })).toContain(
-			"  Files to modify: 0",
-		);
+		expect(
+			formatSyncResult(empty, "/repo", { dryRun: true, projectCount: 2 }),
+		).toContain("  Files to modify: 0");
 		const lines = formatSyncResult(empty, "/repo", {
 			dryRun: false,
 			projectCount: 2,

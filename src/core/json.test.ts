@@ -12,7 +12,9 @@ describe("isJsonObject", () => {
 
 describe("jsonEqual", () => {
 	test("compares deeply, ignoring key order", () => {
-		expect(jsonEqual({ a: [1, { b: 2 }], c: null }, { c: null, a: [1, { b: 2 }] })).toBe(true);
+		expect(
+			jsonEqual({ a: [1, { b: 2 }], c: null }, { c: null, a: [1, { b: 2 }] }),
+		).toBe(true);
 	});
 
 	test("detects differences", () => {

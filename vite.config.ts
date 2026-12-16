@@ -24,7 +24,7 @@ export default defineConfig({
 		useTabs: true,
 		semi: true,
 		trailingComma: "all",
-		printWidth: 100,
+		printWidth: 80,
 		sortPackageJson: false,
 		ignorePatterns: [
 			"example/**",

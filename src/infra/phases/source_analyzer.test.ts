@@ -1,9 +1,17 @@
 import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { ConfigurationError } from "../../core/errors.js";
-import type { ProjectScan, SourceAnalysis, SyncConfig, WorkspaceImport } from "../../core/types.js";
+import type {
+	ProjectScan,
+	SourceAnalysis,
+	SyncConfig,
+	WorkspaceImport,
+} from "../../core/types.js";
 import { makeConfig } from "../../test_support/builders.js";
-import { type CapturingLogger, createCapturingLogger } from "../../test_support/logger.js";
+import {
+	type CapturingLogger,
+	createCapturingLogger,
+} from "../../test_support/logger.js";
 import {
 	createTempRepo,
 	monorepo,
@@ -11,7 +19,10 @@ import {
 	sharedPackage,
 	type TempRepo,
 } from "../../test_support/temp_repo.js";
-import { nodeFileSystemLayer, nodePackageJsonFinderLayer } from "../fs/node_fs.js";
+import {
+	nodeFileSystemLayer,
+	nodePackageJsonFinderLayer,
+} from "../fs/node_fs.js";
 import { analyzeSources } from "./source_analyzer.js";
 import { discoverWorkspace } from "./workspace_discovery.js";
 
@@ -24,8 +35,16 @@ function discoverAndAnalyze(
 ): Promise<SourceAnalysis> {
 	return Effect.runPromise(
 		discoverWorkspace(config, { rootDir }).pipe(
-			Effect.flatMap((inventory) => analyzeSources(inventory, config, { includeExports })),
-			Effect.provide(Layer.mergeAll(nodeFileSystemLayer, nodePackageJsonFinderLayer, logger.layer)),
+			Effect.flatMap((inventory) =>
+				analyzeSources(inventory, config, { includeExports }),
+			),
+			Effect.provide(
+				Layer.mergeAll(
+					nodeFileSystemLayer,
+					nodePackageJsonFinderLayer,
+					logger.layer,
+				),
+			),
 		),
 	);
 }
@@ -47,7 +66,12 @@ async function analyze(
 	repos.push(repo);
 	const config = makeConfig(options.config);
 	const logger = options.logger ?? createCapturingLogger();
-	return discoverAndAnalyze(repo.root, config, options.includeExports ?? false, logger);
+	return discoverAndAnalyze(
+		repo.root,
+		config,
+		options.includeExports ?? false,
+		logger,
+	);
 }
 
 function scanned(scan: ProjectScan | undefined) {
@@ -101,7 +125,10 @@ describe("source analyzer: import forms", () => {
 			),
 		});
 
-		const summary = importsOf(analysis, "web").map((i) => [i.isTypeOnly, i.bindings]);
+		const summary = importsOf(analysis, "web").map((i) => [
+			i.isTypeOnly,
+			i.bindings,
+		]);
 		expect(summary).toEqual([
 			[false, { kind: "named", names: ["default", "a", "b"] }],
 			[true, { kind: "named", names: ["T"] }],
@@ -125,12 +152,21 @@ describe("source analyzer: import forms", () => {
 		const analysis = await analyze({
 			...LIB,
 			...sharedPackage("packages/other", "@x/other", "export const o = 1;"),
-			...app('const lib = require("@x/lib");\nmodule.exports = lib;\n', "src/main.js", {
-				"apps/web/src/index.cts": 'const other = require("@x/other");\nexport = other;\n',
-			}),
+			...app(
+				'const lib = require("@x/lib");\nmodule.exports = lib;\n',
+				"src/main.js",
+				{
+					"apps/web/src/index.cts":
+						'const other = require("@x/other");\nexport = other;\n',
+				},
+			),
 		});
 		const imports = importsOf(analysis, "web");
-		expect(imports.map((i) => [i.dependencyId, i.sourceFile, i.bindings.kind]).sort()).toEqual([
+		expect(
+			imports
+				.map((i) => [i.dependencyId, i.sourceFile, i.bindings.kind])
+				.sort(),
+		).toEqual([
 			["@x/lib", "src/main.js", "namespace"],
 			["@x/other", "src/index.cts", "namespace"],
 		]);
@@ -166,7 +202,9 @@ describe("source analyzer: import forms", () => {
 			},
 			{ config: { ignoreImports: ["@x/lib/*"] } },
 		);
-		expect(importsOf(analysis, "web").map((i) => i.specifier)).toEqual(["@x/lib"]);
+		expect(importsOf(analysis, "web").map((i) => i.specifier)).toEqual([
+			"@x/lib",
+		]);
 	});
 
 	test("excludePatterns skips files relative to the project root", async () => {
@@ -174,7 +212,8 @@ describe("source analyzer: import forms", () => {
 			{
 				...LIB,
 				...app('import { a } from "@x/lib";\nexport { a };\n', "src/index.ts", {
-					"apps/web/src/index.test.ts": 'import { T } from "@x/lib";\nexport type { T };\n',
+					"apps/web/src/index.test.ts":
+						'import { T } from "@x/lib";\nexport type { T };\n',
 				}),
 			},
 			{ config: { excludePatterns: ["**/*.test.ts"] } },
@@ -191,7 +230,9 @@ describe("source analyzer: which files belong to a project", () => {
 			...LIB,
 			...app('import { a } from "@x/lib";\nexport default a;\n', "app/page.ts"),
 		});
-		expect(importsOf(analysis, "web").map((i) => i.sourceFile)).toEqual(["app/page.ts"]);
+		expect(importsOf(analysis, "web").map((i) => i.sourceFile)).toEqual([
+			"app/page.ts",
+		]);
 	});
 
 	test("follows local references of a solution-style tsconfig", async () => {
@@ -200,16 +241,23 @@ describe("source analyzer: which files belong to a project", () => {
 			"apps/web/package.json": { name: "web" },
 			"apps/web/tsconfig.json": {
 				files: [],
-				references: [{ path: "./tsconfig.app.json" }, { path: "./tsconfig.node.json" }],
+				references: [
+					{ path: "./tsconfig.app.json" },
+					{ path: "./tsconfig.node.json" },
+				],
 			},
 			"apps/web/tsconfig.app.json": { include: ["src"] },
 			"apps/web/tsconfig.node.json": { include: ["vite.config.ts"] },
 			"apps/web/src/main.ts": 'import { a } from "@x/lib";\nexport { a };\n',
-			"apps/web/vite.config.ts": 'import type { T } from "@x/lib";\nexport type { T };\n',
+			"apps/web/vite.config.ts":
+				'import type { T } from "@x/lib";\nexport type { T };\n',
 		});
 		const scan = scanned(analysis.projects.web);
 		expect(scan.fileCount).toBe(2);
-		expect(scan.imports.map((i) => i.sourceFile).sort()).toEqual(["src/main.ts", "vite.config.ts"]);
+		expect(scan.imports.map((i) => i.sourceFile).sort()).toEqual([
+			"src/main.ts",
+			"vite.config.ts",
+		]);
 	});
 
 	test("scans standalone tsconfig.json files in subdirectories", async () => {
@@ -220,9 +268,12 @@ describe("source analyzer: which files belong to a project", () => {
 			"apps/web/tsconfig.json": { include: ["src"] },
 			"apps/web/src/index.ts": "export {};\n",
 			"apps/web/convex/tsconfig.json": { compilerOptions: { noEmit: true } },
-			"apps/web/convex/lib.ts": 'import { a } from "@x/lib";\nexport default a;\n',
+			"apps/web/convex/lib.ts":
+				'import { a } from "@x/lib";\nexport default a;\n',
 		});
-		expect(importsOf(analysis, "web").map((i) => i.sourceFile)).toEqual(["convex/lib.ts"]);
+		expect(importsOf(analysis, "web").map((i) => i.sourceFile)).toEqual([
+			"convex/lib.ts",
+		]);
 	});
 
 	test("a project with only nested tsconfig files is scanned", async () => {
@@ -231,7 +282,8 @@ describe("source analyzer: which files belong to a project", () => {
 				...LIB,
 				"apps/db/package.json": { name: "db" },
 				"apps/db/convex/tsconfig.json": {},
-				"apps/db/convex/schema.ts": 'import { a } from "@x/lib";\nexport default a;\n',
+				"apps/db/convex/schema.ts":
+					'import { a } from "@x/lib";\nexport default a;\n',
 			},
 			{
 				config: {
@@ -242,7 +294,9 @@ describe("source analyzer: which files belong to a project", () => {
 				},
 			},
 		);
-		expect(importsOf(analysis, "db").map((i) => i.sourceFile)).toEqual(["convex/schema.ts"]);
+		expect(importsOf(analysis, "db").map((i) => i.sourceFile)).toEqual([
+			"convex/schema.ts",
+		]);
 	});
 
 	test("excludePatterns also skip nested tsconfig files", async () => {
@@ -274,7 +328,8 @@ describe("source analyzer: which files belong to a project", () => {
 			"packages/outer/src/index.ts": "export const outer = 1;",
 			"packages/outer/plugins/inner/package.json": { name: "@x/inner" },
 			"packages/outer/plugins/inner/tsconfig.json": {},
-			"packages/outer/plugins/inner/index.ts": 'import { a } from "@x/lib";\nexport { a };\n',
+			"packages/outer/plugins/inner/index.ts":
+				'import { a } from "@x/lib";\nexport { a };\n',
 		});
 		repos.push(repo);
 		const config = makeConfig({
@@ -288,7 +343,9 @@ describe("source analyzer: which files belong to a project", () => {
 		const outer = scanned(analysis.projects["@x/outer"]);
 		expect(outer.fileCount).toBe(1);
 		expect(outer.imports).toEqual([]);
-		expect(importsOf(analysis, "@x/inner").map((i) => i.sourceFile)).toEqual(["index.ts"]);
+		expect(importsOf(analysis, "@x/inner").map((i) => i.sourceFile)).toEqual([
+			"index.ts",
+		]);
 	});
 
 	test("a project without tsconfig.json is skipped", async () => {
@@ -437,7 +494,9 @@ describe("source analyzer: entry points", () => {
 	});
 
 	test('"types" and then "main" are used when there is no "exports"', async () => {
-		expect(await entryOf(pkgFiles({ types: "src/index.ts", main: "src/view.tsx" }))).toEqual({
+		expect(
+			await entryOf(pkgFiles({ types: "src/index.ts", main: "src/view.tsx" })),
+		).toEqual({
 			status: "resolved",
 			path: "src/index.ts",
 		});
@@ -449,11 +508,15 @@ describe("source analyzer: entry points", () => {
 
 	test("build output in outDir maps back to source in rootDir", async () => {
 		const tsconfig = { compilerOptions: { outDir: "dist", rootDir: "src" } };
-		expect(await entryOf(pkgFiles({ types: "./dist/index.d.ts" }, tsconfig))).toEqual({
+		expect(
+			await entryOf(pkgFiles({ types: "./dist/index.d.ts" }, tsconfig)),
+		).toEqual({
 			status: "resolved",
 			path: "src/index.ts",
 		});
-		expect(await entryOf(pkgFiles({ main: "./dist/view.js" }, tsconfig))).toEqual({
+		expect(
+			await entryOf(pkgFiles({ main: "./dist/view.js" }, tsconfig)),
+		).toEqual({
 			status: "resolved",
 			path: "src/view.tsx",
 		});
@@ -500,7 +563,8 @@ describe("source analyzer: entry points", () => {
 	test("a package that declares no entry point is unresolved", async () => {
 		expect(await entryOf(pkgFiles({}))).toEqual({
 			status: "unresolved",
-			reason: 'package.json declares no entry point ("exports", "types" or "main")',
+			reason:
+				'package.json declares no entry point ("exports", "types" or "main")',
 		});
 	});
 });
@@ -526,8 +590,10 @@ describe("source analyzer: exports", () => {
 						"export default 42;",
 					].join("\n"),
 				),
-				"packages/lib/src/star.ts": "export const fromStar = 1;\nexport type StarT = number;\n",
-				"packages/lib/src/named.ts": "export const named = 1;\nexport interface Shape {}\n",
+				"packages/lib/src/star.ts":
+					"export const fromStar = 1;\nexport type StarT = number;\n",
+				"packages/lib/src/named.ts":
+					"export const named = 1;\nexport interface Shape {}\n",
 				...app('import { v } from "@x/lib";\nexport { v };\n'),
 			},
 			{ includeExports: true },

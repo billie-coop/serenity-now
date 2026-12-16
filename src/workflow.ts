@@ -13,7 +13,10 @@ import type {
 import type { SerenityNowServices } from "./infra/layer.js";
 import { emitChanges } from "./infra/phases/change_emitter.js";
 import { loadConfig } from "./infra/phases/config_loader.js";
-import { analyzeSources, type SourceAnalyzerOptions } from "./infra/phases/source_analyzer.js";
+import {
+	analyzeSources,
+	type SourceAnalyzerOptions,
+} from "./infra/phases/source_analyzer.js";
 import { discoverWorkspace } from "./infra/phases/workspace_discovery.js";
 
 /** Everything the phases before a command learn about the workspace. */
@@ -31,7 +34,11 @@ export interface Workspace {
 export const analyzeWorkspace = Effect.fn("analyzeWorkspace")(function* (
 	options: RepoManagerOptions,
 	analyzerOptions: SourceAnalyzerOptions,
-): Effect.fn.Return<Workspace, ConfigurationError | FileError, SerenityNowServices> {
+): Effect.fn.Return<
+	Workspace,
+	ConfigurationError | FileError,
+	SerenityNowServices
+> {
 	const logger = yield* Logger;
 
 	yield* logger.phase("Loading Configuration");
@@ -59,8 +66,17 @@ export const analyzeWorkspace = Effect.fn("analyzeWorkspace")(function* (
 export const syncFiles = Effect.fn("syncFiles")(function* (
 	workspace: Workspace,
 	options: RepoManagerOptions,
-): Effect.fn.Return<EmitResult, ConfigurationError | FileError, SerenityNowServices> {
+): Effect.fn.Return<
+	EmitResult,
+	ConfigurationError | FileError,
+	SerenityNowServices
+> {
 	const logger = yield* Logger;
 	yield* logger.phase(options.dryRun ? "Checking Files" : "Updating Files");
-	return yield* emitChanges(workspace.graph, workspace.inventory, workspace.config, options);
+	return yield* emitChanges(
+		workspace.graph,
+		workspace.inventory,
+		workspace.config,
+		options,
+	);
 });
